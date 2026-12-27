@@ -193,6 +193,7 @@ class TranscriptionRecord {
     List<StoredBookmark>? bookmarks,
     String? folderId,
     bool clearFolder = false,
+    bool clearAudio = false,
   }) {
     return TranscriptionRecord(
       id: id ?? this.id,
@@ -201,7 +202,7 @@ class TranscriptionRecord {
       durationMs: durationMs ?? this.durationMs,
       modelId: modelId ?? this.modelId,
       language: language ?? this.language,
-      audioPath: audioPath ?? this.audioPath,
+      audioPath: clearAudio ? null : (audioPath ?? this.audioPath),
       source: source ?? this.source,
       rtf: rtf ?? this.rtf,
       starred: starred ?? this.starred,
@@ -612,6 +613,48 @@ class AppSettings {
   // Privacy
   final bool saveHistory;
 
+  // v2.0.0: audio retention, separate audio deletion and encryption at rest.
+  /// When false, recordings still transcribe but **no audio file is persisted**
+  /// in history (`audio_path = null`). Default true.
+  final bool saveHistoryAudio;
+
+  /// AES-256-GCM encryption of history audio files (`VAAU1` / `.vaenc`).
+  /// Default true; legacy `.wav` files keep working transparently.
+  final bool encryptHistoryAudio;
+
+  /// Time-based history retention cleanup (default OFF).
+  final bool retentionEnabled;
+
+  /// Retention age in days (presets 7/14/30/60/90 or any integer ≥ 1).
+  final int retentionDays;
+
+  /// Retention target: `audio` (only audio files, text kept — safe default) or
+  /// `all` (audio + full transcript text deleted).
+  final String retentionTarget;
+
+  /// Pinned notes are skipped by retention cleanup (default true).
+  final bool retentionSkipPinned;
+
+  // v2.0.0: desktop integration settings (ignored on Android).
+  /// Selected desktop microphone device id (null = system default).
+  final String? desktopMicDeviceId;
+
+  /// Master switch for desktop microphone capture.
+  final bool desktopMicEnabled;
+
+  /// Text injection policy on desktop:
+  /// `auto` | `direct` | `clipboardPaste` | `clipboardOnly`.
+  final String textInjectionMode;
+
+  /// Global dictation hotkey on desktop (default `Ctrl+Shift+Space`).
+  final String desktopHotkey;
+
+  /// Registers the OS-wide hotkey on desktop (default true).
+  final bool desktopHotkeyEnabled;
+
+  /// Shows the native always-on-top floating pill while dictating (desktop).
+  final bool desktopPillEnabled;
+
   // v1.4.0: editor typography, optional cloud STT/chat selection, editable
   // punctuation voice commands, and last offline model for auto-fallback.
   final String editorFontSize; // small | medium | large
@@ -669,6 +712,18 @@ class AppSettings {
     this.llmTone = 'neutral',
     this.llmPromptExtra = '',
     this.saveHistory = true,
+    this.saveHistoryAudio = true,
+    this.encryptHistoryAudio = true,
+    this.retentionEnabled = false,
+    this.retentionDays = 30,
+    this.retentionTarget = 'audio',
+    this.retentionSkipPinned = true,
+    this.desktopMicDeviceId,
+    this.desktopMicEnabled = true,
+    this.textInjectionMode = 'auto',
+    this.desktopHotkey = 'Ctrl+Shift+Space',
+    this.desktopHotkeyEnabled = true,
+    this.desktopPillEnabled = true,
     this.editorFontSize = 'medium',
     this.cloudProviderId = '',
     this.cloudModel = '',
@@ -725,6 +780,19 @@ class AppSettings {
     String? llmTone,
     String? llmPromptExtra,
     bool? saveHistory,
+    bool? saveHistoryAudio,
+    bool? encryptHistoryAudio,
+    bool? retentionEnabled,
+    int? retentionDays,
+    String? retentionTarget,
+    bool? retentionSkipPinned,
+    String? desktopMicDeviceId,
+    bool clearDesktopMicDevice = false,
+    bool? desktopMicEnabled,
+    String? textInjectionMode,
+    String? desktopHotkey,
+    bool? desktopHotkeyEnabled,
+    bool? desktopPillEnabled,
     String? editorFontSize,
     String? cloudProviderId,
     String? cloudModel,
@@ -780,6 +848,20 @@ class AppSettings {
       llmTone: llmTone ?? this.llmTone,
       llmPromptExtra: llmPromptExtra ?? this.llmPromptExtra,
       saveHistory: saveHistory ?? this.saveHistory,
+      saveHistoryAudio: saveHistoryAudio ?? this.saveHistoryAudio,
+      encryptHistoryAudio: encryptHistoryAudio ?? this.encryptHistoryAudio,
+      retentionEnabled: retentionEnabled ?? this.retentionEnabled,
+      retentionDays: (retentionDays ?? this.retentionDays).clamp(1, 3650),
+      retentionTarget: retentionTarget ?? this.retentionTarget,
+      retentionSkipPinned: retentionSkipPinned ?? this.retentionSkipPinned,
+      desktopMicDeviceId: clearDesktopMicDevice
+          ? null
+          : (desktopMicDeviceId ?? this.desktopMicDeviceId),
+      desktopMicEnabled: desktopMicEnabled ?? this.desktopMicEnabled,
+      textInjectionMode: textInjectionMode ?? this.textInjectionMode,
+      desktopHotkey: desktopHotkey ?? this.desktopHotkey,
+      desktopHotkeyEnabled: desktopHotkeyEnabled ?? this.desktopHotkeyEnabled,
+      desktopPillEnabled: desktopPillEnabled ?? this.desktopPillEnabled,
       editorFontSize: editorFontSize ?? this.editorFontSize,
       cloudProviderId: cloudProviderId ?? this.cloudProviderId,
       cloudModel: cloudModel ?? this.cloudModel,
@@ -838,6 +920,18 @@ class AppSettings {
         'llmTone': llmTone,
         'llmPromptExtra': llmPromptExtra,
         'saveHistory': saveHistory,
+        'saveHistoryAudio': saveHistoryAudio,
+        'encryptHistoryAudio': encryptHistoryAudio,
+        'retentionEnabled': retentionEnabled,
+        'retentionDays': retentionDays,
+        'retentionTarget': retentionTarget,
+        'retentionSkipPinned': retentionSkipPinned,
+        'desktopMicDeviceId': desktopMicDeviceId,
+        'desktopMicEnabled': desktopMicEnabled,
+        'textInjectionMode': textInjectionMode,
+        'desktopHotkey': desktopHotkey,
+        'desktopHotkeyEnabled': desktopHotkeyEnabled,
+        'desktopPillEnabled': desktopPillEnabled,
         'editorFontSize': editorFontSize,
         'cloudProviderId': cloudProviderId,
         'cloudModel': cloudModel,
@@ -889,7 +983,6 @@ class AppSettings {
       streamingStepMs: _int(json['streamingStepMs'], d.streamingStepMs).clamp(300, 3000),
       streamingWindowMs: _int(json['streamingWindowMs'], d.streamingWindowMs).clamp(2000, 20000),
       autoFinalizeOnSilence: _bool(json['autoFinalizeOnSilence'], d.autoFinalizeOnSilence),
-      keepAudio: _bool(json['keepAudio'], d.keepAudio),
       quietBoost: _bool(json['quietBoost'], d.quietBoost),
       // v1.6.0: old saved settings had no micSensitivity (quietBoost was ON by
       // default and made the mic too sensitive) → migrate them to «استاندارد».
@@ -917,6 +1010,29 @@ class AppSettings {
       llmTone: _enumValue(json['llmTone'], const ['neutral', 'formal', 'casual', 'code'], d.llmTone),
       llmPromptExtra: _str(json['llmPromptExtra'], d.llmPromptExtra),
       saveHistory: _bool(json['saveHistory'], d.saveHistory),
+      // v2.0.0: migrate the old `keepAudio` flag when `saveHistoryAudio` is absent.
+      saveHistoryAudio: json['saveHistoryAudio'] is bool
+          ? json['saveHistoryAudio'] as bool
+          : _bool(json['keepAudio'], d.saveHistoryAudio),
+      keepAudio: _bool(json['keepAudio'],
+          json['saveHistoryAudio'] is bool ? json['saveHistoryAudio'] as bool : d.keepAudio),
+      encryptHistoryAudio: _bool(json['encryptHistoryAudio'], d.encryptHistoryAudio),
+      retentionEnabled: _bool(json['retentionEnabled'], d.retentionEnabled),
+      retentionDays: _int(json['retentionDays'], d.retentionDays).clamp(1, 3650),
+      retentionTarget: _enumValue(json['retentionTarget'], const ['audio', 'all'], d.retentionTarget),
+      retentionSkipPinned: _bool(json['retentionSkipPinned'], d.retentionSkipPinned),
+      desktopMicDeviceId: (json['desktopMicDeviceId'] is String &&
+              (json['desktopMicDeviceId'] as String).trim().isNotEmpty)
+          ? json['desktopMicDeviceId'] as String
+          : null,
+      desktopMicEnabled: _bool(json['desktopMicEnabled'], d.desktopMicEnabled),
+      textInjectionMode: _enumValue(json['textInjectionMode'],
+          const ['auto', 'direct', 'clipboardPaste', 'clipboardOnly'], d.textInjectionMode),
+      desktopHotkey: _str(json['desktopHotkey'], d.desktopHotkey).trim().isEmpty
+          ? d.desktopHotkey
+          : _str(json['desktopHotkey'], d.desktopHotkey),
+      desktopHotkeyEnabled: _bool(json['desktopHotkeyEnabled'], d.desktopHotkeyEnabled),
+      desktopPillEnabled: _bool(json['desktopPillEnabled'], d.desktopPillEnabled),
       editorFontSize: _enumValue(
           json['editorFontSize'], const ['small', 'medium', 'large'], d.editorFontSize),
       cloudProviderId: _str(json['cloudProviderId'], d.cloudProviderId),
@@ -992,6 +1108,25 @@ class AppSettings {
           bubbleMode: d.bubbleMode,
           volumeButtonToggle: d.volumeButtonToggle,
         );
+      case SettingsSection.historyPrivacy:
+        return copyWith(
+          saveHistoryAudio: d.saveHistoryAudio,
+          encryptHistoryAudio: d.encryptHistoryAudio,
+          retentionEnabled: d.retentionEnabled,
+          retentionDays: d.retentionDays,
+          retentionTarget: d.retentionTarget,
+          retentionSkipPinned: d.retentionSkipPinned,
+        );
+      case SettingsSection.desktop:
+        return copyWith(
+          desktopMicDeviceId: d.desktopMicDeviceId,
+          clearDesktopMicDevice: true,
+          desktopMicEnabled: d.desktopMicEnabled,
+          textInjectionMode: d.textInjectionMode,
+          desktopHotkey: d.desktopHotkey,
+          desktopHotkeyEnabled: d.desktopHotkeyEnabled,
+          desktopPillEnabled: d.desktopPillEnabled,
+        );
     }
   }
 
@@ -1013,4 +1148,4 @@ class AppSettings {
 }
 
 /// Settings sections that can be reset independently.
-enum SettingsSection { engineAudio, languageAppearance, network, postProcessing, bubble }
+enum SettingsSection { engineAudio, languageAppearance, network, postProcessing, bubble, historyPrivacy, desktop }

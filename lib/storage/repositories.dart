@@ -162,6 +162,46 @@ class TranscriptionRepository {
     await db.delete('transcriptions', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// v2.0.0: clears only the audio path of a note (keeps text and metadata).
+  Future<void> clearAudioPath(int id, {List<StoredTranscriptSegment>? segments}) async {
+    final db = await _appDb.database;
+    final values = <String, Object?>{'audio_path': null};
+    if (segments != null) {
+      values['segments_json'] = segments.isEmpty
+          ? null
+          : jsonEncode([for (final s in segments) s.toJson()]);
+    }
+    await db.update('transcriptions', values, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// v2.0.0: notes older than [cutoffMs] for time-based retention cleanup.
+  Future<List<TranscriptionRecord>> olderThan(
+    int cutoffMs, {
+    bool skipPinned = false,
+  }) async {
+    final db = await _appDb.database;
+    final rows = await db.query(
+      'transcriptions',
+      where: skipPinned ? 'created_at < ? AND pinned = 0' : 'created_at < ?',
+      whereArgs: [cutoffMs],
+      orderBy: 'created_at ASC, id ASC',
+    );
+    return rows.map(TranscriptionRecord.fromRow).toList();
+  }
+
+  /// v2.0.0: removes several notes in one transaction.
+  Future<int> deleteMany(List<int> ids) async {
+    if (ids.isEmpty) return 0;
+    final db = await _appDb.database;
+    var deleted = 0;
+    await db.transaction((txn) async {
+      for (final id in ids) {
+        deleted += await txn.delete('transcriptions', where: 'id = ?', whereArgs: [id]);
+      }
+    });
+    return deleted;
+  }
+
   Future<void> clear() async {
     final db = await _appDb.database;
     await db.delete('transcriptions');

@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/parsphoenix/voiceaccept/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/parsphoenix/voiceaccept?label=release&color=0EA5E9"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-1.9.0%2B13-22C55E">
+  <img alt="Version" src="https://img.shields.io/badge/version-2.0.0%2B14-22C55E">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%207%2B%20%7C%20Linux%20%7C%20Windows-0EA5E9">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50.4-02569B?logo=flutter&logoColor=white">
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.14.4-0175C2?logo=dart&logoColor=white">
@@ -82,12 +82,12 @@
 
 ## 📦 دانلود و نصب
 
-آخرین نسخهٔ منتشرشده (APK): **[v1.8.0 (build 12)](https://github.com/parsphoenix/voiceaccept/releases/tag/v1.8.0)** — سورس شاخهٔ `main` روی نسخهٔ **1.9.0 (build 13)** با تمرکز بر دسکتاپ (لینوکس و ویندوز) است.
+آخرین نسخهٔ منتشرشده (APK): **[v1.8.0 (build 12)](https://github.com/parsphoenix/voiceaccept/releases/tag/v1.8.0)** — سورس شاخهٔ `main` روی نسخهٔ **2.0.0 (build 14)** است: دسکتاپ کامل ویندوز/لینوکس + رمزنگاری و کنترل حافظهٔ صدا در همهٔ پلتفرم‌ها (Android/Linux/Windows).
 
 | فایل | پلتفرم | توضیح |
 |---|---|---|
 | [`VoiceAccept-v1.8.0-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v1.8.0/VoiceAccept-v1.8.0-release.apk) | Android (arm64-v8a + armeabi-v7a) | ۳۱٫۲ مگابایت · minSdk 24 · targetSdk 34 · compileSdk 36 |
-| سورس دسکتاپ (Linux / Windows) | دسکتاپ | ✅ در سورس 1.9.0 پیاده‌سازی شده (پایگاه‌دادهٔ واقعی، رونویسی ابری/فایل، خروجی‌ها، رابط واکنش‌گرا)؛ بیلد بومی باید روی سیستم با GTK یا Visual Studio ساخته شود — ⏳ فایل اجرایی از پیش ساخته‌شده هنوز منتشر نشده است |
+| سورس دسکتاپ (Linux / Windows) | دسکتاپ | ✅ نسخهٔ 2.0.0: پنجرهٔ ۴۲۰×۸۴۰، میان‌بر دسکتاپ، حباب شناور بومی، هات‌کیف سراسری، تزریق متن/کلیپ‌بورد، انتخاب میکروفن، رمزنگاری AES‑256‑GCM صدا، لودرهای FFI موتورهای آفلاین و اسکریپت‌های بیلد. بیلد نهایی با GitHub Actions (`docs/voiceaccept-build-desktop-v2.yml`) یا ابزارهای سیستم انجام می‌شود |
 
 **SHA-256 فایل APK نسخهٔ 1.8.0:**
 
@@ -98,6 +98,29 @@
 **نصب:** فایل APK را روی گوشی اندروید ۷ به بالا باز کنید و اجازهٔ نصب از منابع ناشناس را بدهید. این APK با کلید **debug** قالب Flutter امضا شده و مناسب نصب مستقیم (sideload) است؛ برای انتشار در Google Play باید با کلید release خودتان امضا شود.
 
 > 🖥️ **دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0:** پایگاه‌دادهٔ SQLite واقعی، رونویسی ابری و رونویسی فایل (WAV و با ffmpeg: mp3/ogg/opus/m4a/flac)، رونویسی آفلاین با `whisper-cli`، ضبط زنده با `arecord`/`ffmpeg`، خروجی TXT/MD/SRT/DOCX/PDF در `Downloads/VoiceAccept` و رابط واکنش‌گرا اکنون روی دسکتاپ کار می‌کنند. کیبورد IME، حباب شناور، کاشی Quick Settings، سرویس Accessibility و موتورهای JNI اندروید همچنان **فقط اندروید** هستند و در دسکتاپ به‌صورت برچسب «فقط اندروید» نمایش داده می‌شوند — جزئیات کامل و صادقانه در بخش «🖥️ دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0» آمده است.
+
+## 🆕 تغییرات برجستهٔ نسخهٔ 2.0.0 (build 14)
+
+### ۱) کنترل صدا در همهٔ پلتفرم‌ها (Android + Linux + Windows + macOS)
+- **کلید «ذخیرهٔ فایل صوتی در تاریخچه»** (`saveHistoryAudio`، پیش‌فرض روشن): اگر خاموش شود ضبط‌ها مثل قبل رونویسی می‌شوند اما هیچ فایل صوتی‌ای در تاریخچه ذخیره نمی‌شود (`audio_path = null`).
+- **حذف فایل صوتی جدا از متن**: در کارت هر یادداشت (منوی ⋮) و داخل جزئیات یادداشت، دکمهٔ «حذف فایل صوتی (نگه‌داشتن متن)» فایل صوتی اصلی و صداهای بخش‌های اضافه‌شده را با بازنویسی صفر و حذف فیزیکی پاک می‌کند، `audio_path` (و صدای segments) را در SQLite خالی می‌کند و **متن، عنوان، خلاصه، پوشه، نشانک‌ها، ستاره/سنجاق و محتوای ویرایشگر را دست‌نخورده نگه می‌دارد**.
+- **رمزنگاری فایل‌های صوتی در حالت سکون (AES‑256‑GCM)**: فرمت `VAAU1` = هدر ۵ بایتی + nonce ۱۲ بایتی + متن رمزی + tag ۱۶ بایتی با پسوند ‎`.vaenc`. کلید ۲۵۶ بیتی تصادفی در Android Keystore (اندروید) یا فایل محلی با `chmod 600` (دسکتاپ) نگهداری می‌شود. فایل‌های WAV قدیمی بدون تغییر خوانده می‌شوند؛ برای پخش/رونویسی، فایل رمزگشایی‌شده فقط به‌صورت فایل موقت ساخته و بلافاصله بعد از استفاده حذف می‌شود.
+- **حذف خودکار قدیمی‌تر از… (`retentionEnabled` / `retentionDays` / `retentionTarget`)**: پیش‌تنظیم ۷/۱۴/۳۰/۶۰/۹۰ روز + روز دلخواه؛ هدف پیش‌فرض امن «فقط فایل‌های صوتی (متن می‌ماند)» و گزینهٔ «صدا و متن کامل» با هشدار قرمز. یادداشت‌های سنجاق‌شده به‌طور پیش‌فرض رد می‌شوند. پاک‌سازی در هر بار اجرای برنامه بدون معطلی اجرا می‌شود و دکمهٔ «اجرای پاک‌سازی همین الان» تعداد دقیق یادداشت‌ها/فایل‌ها و بایت آزادشده را نشان می‌دهد.
+
+### ۲) دسکتاپ کامل (Windows & Linux)
+- **پنجرهٔ اولیهٔ ۴۲۰×۸۴۰** (قابل تغییر اندازه، حداقل عرض ۳۶۰ در لینوکس) و چیدمان واکنش‌گرا بدون سرریز در ۴۲۰×۸۴۰ (تست ویجت روشن/تیره).
+- **میان‌بر دسکتاپ**: لینوکس — فایل `.desktop` در `~/.local/share/applications` + آیکون در `~/.local/share/icons` + کپی اختیاری روی `~/Desktop`. ویندوز — **Win32 COM (`IShellLinkW` + `IPersistFile`) داخل runner** برای `Desktop\VoiceAccept.lnk` و منوی Start. **هیچ PowerShell یا `-ExecutionPolicy Bypass` یا اسکریپت shell ای اجرا نمی‌شود.**
+- **انتخاب و فعال/غیرفعال کردن میکروفن**: شمارش دستگاه‌های واقعی با `pactl list short sources` / `arecord -l` (لینوکس) و `ffmpeg -list_devices true -f dshow` (ویندوز)، ذخیره در `desktopMicDeviceId` و کلید `desktopMicEnabled`؛ دستگاه انتخابی مستقیم به `DesktopMicRecorder` (`arecord -D` / `ffmpeg -f pulse -i` / `-f dshow -i audio="…"`) داده می‌شود و بسته‌های واقعی RMS موج زنده را می‌راند.
+- **حباب شناور بومی (Pill) ۲۲۰×۵۲**: پنجرهٔ بدون کادر و همیشه‌روی‌تصویر که **فوکوس را نمی‌گیرد** (`WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST` در ویندوز؛ GTK popup با `accept_focus=false` و `keep_above` در لینوکس) با موج زندهٔ RMS، نقطهٔ ضربان‌دار، کلیک برای شروع/توقف و کشیدن برای جابه‌جایی.
+- **هات‌کیف سراسری**: پیش‌فرض `Ctrl+Shift+Space` و قابل تغییر — `RegisterHotKey` استاندارد در ویندوز و `XGrabKey` در X11 لینوکس؛ برای Wayland و هر محیطی که هات‌کیف بومی ندارد، `voiceaccept --toggle-dictation` با فایل تریگر قابل اتصال به هر میان‌بر سیستم است.
+- **تزریق متن + fallback کلیپ‌بورد**: سیاست «روش تزریق متن»: خودکار (تزریق مستقیم → کلیپ‌بورد/Paste) / فقط تزریق مستقیم / فقط کلیپ‌بورد + Paste / فقط کپی در کلیپ‌بورد. ویندوز: `SendInput` با `KEYEVENTF_UNICODE` + fallback کلیپ‌بورد و `Ctrl+V`؛ لینوکس: `xdotool type` / `ydotool type` + `wl-copy`/`xclip`/`xsel` و `Ctrl+V`.
+- **موتورهای بومی دسکتاپ با FFI**: کتابخانه‌های `libvoicewhisper.so` / `libvoicetinyasr.so` / `libvoiceaudiocpp.so` (و `.dll` در ویندوز) کنار فایل اجرایی جست‌وجو می‌شوند (`lib/`، `data/native/`، `../lib`). در نبود `libvoicewhisper`، موتور Whisper به‌صورت خودکار به `whisper-cli` برمی‌گردد؛ در نبود همه، مدل ابری/فایل WAV در دسترس است. سورس C API هر سه موتور در `desktop/native/` و اسکریپت‌های بیلد در `tool/build_desktop_engines.sh` و `tool/build_desktop_engines.ps1` هستند. گردش‌کار GitHub Actions به‌روز (`docs/voiceaccept-build-desktop-v2.yml`؛ نسخهٔ اصلی برای `.github/workflows` در `downloads/voiceaccept-build-desktop-v2.yml`) این کتابخانه‌ها را می‌سازد و کنار خروجی بسته‌بندی می‌کند.
+
+### ۳) امضای کد ویندوز و هشدار ویروس (صادقانه)
+- **بدون گواهی امضای کد Authenticode (EV/OV) ویندوز SmartScreen روی دانلود تازه پیام «Unknown publisher» نشان می‌دهد و برخی موتورهای آنتی‌ویروس ممکن است هشدار هیوریستیک بدهند** — متادیتای کامل PE و حذف PowerShell ریسک را کم می‌کند اما **صفر کردن همهٔ هشدارها را روی هر آنتی‌ویروسی تضمین نمی‌کند**.
+- برای کم‌کردن هشدارها در 2.0.0: ساخت میان‌بر ویندوز با COM بومی `IShellLinkW` (بدون PowerShell/`ExecutionPolicy Bypass`)، متادیتای کامل `Runner.rc` (`Pars Grand` / `VoiceAccept Offline Voice Dictation` / نسخهٔ `2.0.0.14`)، آیکون یکدست flat آبی-سبز چندسایز (`app_icon.ico`)، manifest با `asInvoker` و سازگاری Windows 10/11، و هیچ پنجرهٔ مخفی/اجرای shell.
+- گردش‌کار ریلیز `SHA256SUMS.txt` را برای همهٔ فایل‌ها می‌سازد و مرحلهٔ امضای `signtool` فقط وقتی اجرا می‌شود که secretهای `WINDOWS_CERT_PFX_BASE64` (و `WINDOWS_CERT_PASSWORD`) تنظیم شده باشند؛ در غیر این صورت بیلد امضانشده با هشدار منتشر می‌شود.
+- اگر فایل ویندوزی شما هشدار داد: ابتدا SHA-256 را با `SHA256SUMS.txt` مقایسه کنید (`certutil -hashfile VoiceAccept-v2.0.0-windows-x64.zip SHA256`) و اگر مطابق بود، گزارش مثبت کاذب را به مایکروسافت بفرستید: <https://www.microsoft.com/en-us/wdsi/filesubmission>.
 
 ## 🆕 تغییرات برجستهٔ نسخهٔ 1.9.0 (تمرکز روی دسکتاپ)
 
@@ -197,7 +220,14 @@ flutter build apk --release --target-platform android-arm64,android-arm
 
 ### Linux / Windows (دسکتاپ)
 
-> ✅ **وضعیت نسخهٔ 1.9.0:** کد دسکتاپ (پایگاه‌دادهٔ واقعی، رونویسی ابری/فایل/CLI، خروجی‌ها، رابط واکنش‌گرا) پیاده‌سازی و با تست‌های واقعی SQLite و ویجت ۱۴۴۰×۹۰۰ تأیید شده است. بیلد بومی با ابزارهای سیستم اجرا می‌شود و فایل اجرایی از پیش ساخته‌شده هنوز در صفحهٔ ریلیز نیست.
+> ✅ **وضعیت نسخهٔ 2.0.0:** منطق Dart همهٔ موارد بالا (رمزنگاری VAAU1، حذف صدا، پاک‌سازی زمان‌محور، میان‌بر، میکروفن، تزریق متن، FFI و چیدمان ۴۲۰×۸۴۰) با ۴۳۵ تست (شامل SQLite واقعی) تأیید شده است. کد بومی runnerها (لینوکس GTK/X11 و ویندوز Win32/COM) و کتابخانه‌های FFI باید با `flutter build linux/windows --release` و `tool/build_desktop_engines.*` کامپایل شوند؛ در محیط توسعهٔ بدون GTK/کامپایلر ویندوز، بیلد بومی و امضای Authenticode قابل تأیید نبوده و به گردش‌کار `docs/voiceaccept-build-desktop-v2.yml` واگذار شده است.
+
+```bash
+# کتابخانه‌های موتور دسکتاپ (اختیاری اما توصیه‌شده)
+bash tool/build_desktop_engines.sh        # لینوکس/مک
+pwsh -NoProfile -File tool/build_desktop_engines.ps1   # ویندوز
+# و کپی خروجی‌ها: Linux -> build/linux/x64/release/bundle/lib/ · Windows -> build\windows\x64\runner\Release\
+```
 
 ```bash
 # Linux (به GTK 3 dev، CMake، Ninja و clang نیاز دارد)

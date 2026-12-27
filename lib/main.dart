@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'storage/database.dart';
 import 'storage/database_bootstrap.dart';
+import 'storage/history_audio_store.dart';
+import 'storage/history_retention.dart';
 import 'storage/models.dart';
 import 'storage/repositories.dart';
 import 'ui/app_shell.dart';
@@ -23,6 +27,23 @@ Future<void> main() async {
     settings = saved ? loaded : const AppSettings().copyWith(tutorialDone: false);
   } catch (_) {
     settings = const AppSettings();
+  }
+  // v2.0.0: time-based history retention runs non-blocking on every startup
+  // (only when enabled; safe default target = audio files only).
+  if (settings.retentionEnabled) {
+    unawaited(
+      HistoryRetentionService(
+        repo: TranscriptionRepository(db),
+        audioStore: HistoryAudioStore(),
+      )
+          .run(
+            enabled: settings.retentionEnabled,
+            retentionDays: settings.retentionDays,
+            retentionTarget: settings.retentionTarget,
+            retentionSkipPinned: settings.retentionSkipPinned,
+          )
+          .catchError((_) => RetentionRunResult.nothing),
+    );
   }
   runApp(
     ProviderScope(

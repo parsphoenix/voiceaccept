@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
+  "desktop_bridge.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
@@ -22,5 +23,16 @@ add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 # Add dependency libraries. Add any application-specific dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
+
+# v2.0.0: X11 global hotkey (XGrabKey). Optional: when libx11 headers are not
+# installed the runner still builds and Wayland users use `--toggle-dictation`.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(X11 QUIET IMPORTED_TARGET x11)
+  if(X11_FOUND)
+    target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::X11)
+    target_compile_definitions(${BINARY_NAME} PRIVATE VOICEACCEPT_HAVE_X11)
+  endif()
+endif()
 
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")

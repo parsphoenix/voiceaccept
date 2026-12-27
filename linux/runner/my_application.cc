@@ -3,10 +3,12 @@
 #include <flutter_linux/flutter_linux.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "desktop_bridge.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  DesktopBridge* desktop_bridge;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -22,7 +24,12 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
-  gtk_window_set_default_size(window, 1280, 720);
+  // v2.0.0: mobile-sized initial window (420×840), minimum width 360, resizable.
+  gtk_window_set_default_size(window, 420, 840);
+  GdkGeometry geometry = {};
+  geometry.min_width = 360;
+  geometry.min_height = 480;
+  gtk_window_set_geometry_hints(window, nullptr, &geometry, GDK_HINT_MIN_SIZE);
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and
@@ -55,6 +62,9 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  // v2.0.0: native desktop integration (floating pill, X11 global hotkey).
+  self->desktop_bridge = desktop_bridge_new(view, window);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -101,6 +111,10 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  if (self->desktop_bridge != nullptr) {
+    desktop_bridge_free(self->desktop_bridge);
+    self->desktop_bridge = nullptr;
+  }
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }

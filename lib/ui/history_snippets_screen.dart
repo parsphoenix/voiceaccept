@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/formatting.dart';
 import '../editor/document_exporter.dart';
 import '../editor/export_saver.dart';
+import '../storage/history_retention.dart';
 import '../storage/history_search.dart';
 import '../storage/models.dart';
 import 'append_recording_screen.dart';
@@ -747,6 +748,30 @@ class _HistoryCard extends ConsumerWidget {
                 },
               ),
               const SizedBox(width: 4),
+              if (hasAudio)
+                PopupMenuButton<String>(
+                  tooltip: 'گزینه‌های بیشتر',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(Icons.more_vert_rounded, size: 18, color: scheme.onSurfaceVariant),
+                  onSelected: (value) {
+                    if (value == 'delete_audio') {
+                      _deleteAudioOnly(context, ref);
+                    }
+                  },
+                  itemBuilder: (ctx) => const [
+                    PopupMenuItem<String>(
+                      value: 'delete_audio',
+                      child: Row(
+                        children: [
+                          Icon(Icons.audio_file_outlined, size: 17),
+                          SizedBox(width: 8),
+                          Flexible(child: Text('حذف فایل صوتی (نگه‌داشتن متن)', style: TextStyle(fontSize: 12.5))),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              const SizedBox(width: 4),
               RoundedIconButton(
                 icon: 'trash',
                 tooltip: 'حذف',
@@ -993,6 +1018,16 @@ class _HistoryCard extends ConsumerWidget {
                       icon: 'file_audio',
                       onPressed: () => _moveToFolder(context, ref, record),
                     ),
+                    if (hasAudio)
+                      TonalPillButton(
+                        label: 'حذف فایل صوتی (نگه‌داشتن متن)',
+                        icon: 'trash',
+                        color: Theme.of(ctx).colorScheme.error,
+                        onPressed: () async {
+                          final ok = await _deleteAudioOnly(context, ref);
+                          if (ok && ctx.mounted) Navigator.pop(ctx);
+                        },
+                      ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -1152,6 +1187,45 @@ class _HistoryCard extends ConsumerWidget {
       ),
       ),
     );
+  }
+
+  /// v2.0.0: deletes only the audio file(s) of this note after a concise
+  /// confirmation, keeping the transcript text and all metadata.
+  Future<bool> _deleteAudioOnly(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف فایل صوتی؟'),
+        content: const Text(
+          'فایل صوتی این یادداشت برای همیشه پاک می‌شود، اما متن، خلاصه، عنوان، پوشه و نشانک‌ها دست‌نخورده می‌مانند.',
+          style: TextStyle(fontSize: 13, height: 1.7),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حذف فایل صوتی'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return false;
+    try {
+      final result = await ref.read(historyProvider.notifier).deleteAudio(record);
+      if (context.mounted) {
+        showAppSnack(
+          context,
+          result.freedBytes > 0
+              ? 'فایل صوتی حذف شد و متن نگه داشته شد (${RetentionRunResult.formatBytesFa(result.freedBytes)} آزاد شد)'
+              : 'فایل صوتی حذف شد و متن نگه داشته شد',
+        );
+      }
+      return true;
+    } catch (_) {
+      if (context.mounted) showAppSnack(context, 'حذف فایل صوتی ناموفق بود', error: true);
+      return false;
+    }
   }
 
   Future<void> _moveToFolder(BuildContext context, WidgetRef ref, TranscriptionRecord record) async {

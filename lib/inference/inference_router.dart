@@ -6,6 +6,7 @@ import '../storage/models.dart';
 import '../system_integration/desktop_support.dart';
 import 'audio_cpp_engine.dart';
 import 'desktop_model_policy.dart';
+import 'desktop_native_engines.dart';
 import 'gguf_probe.dart';
 import 'inference_engine.dart';
 import 'model_format_router.dart';
@@ -28,6 +29,10 @@ class RoutedInferenceEngine implements InferenceEngine {
   final AudioCppEngine _audioCpp;
   final WhisperCliEngine _whisperCli;
   final DesktopPlatformSupport support;
+  final DesktopEngineLibraries? desktopLibraries;
+  final InferenceEngine? desktopWhisperFfi;
+  final InferenceEngine? desktopTinyAsrFfi;
+  final InferenceEngine? desktopAudioCppFfi;
 
   InferenceEngine? _active;
   String? _modelId;
@@ -39,6 +44,10 @@ class RoutedInferenceEngine implements InferenceEngine {
     AudioCppEngine? audioCpp,
     WhisperCliEngine? whisperCli,
     DesktopPlatformSupport? support,
+    this.desktopLibraries,
+    this.desktopWhisperFfi,
+    this.desktopTinyAsrFfi,
+    this.desktopAudioCppFfi,
   })  : _whisper = whisper ?? WhisperEngine(),
         _tinyAsr = tinyAsr ?? TinyAsrEngine(),
         _audioCpp = audioCpp ?? AudioCppEngine(),
@@ -57,8 +66,12 @@ class RoutedInferenceEngine implements InferenceEngine {
   List<String> get loadedLanguages => switch (_active) {
         TinyAsrEngine e => e.languages,
         AudioCppEngine e => e.languages,
+        DesktopTinyAsrFfiEngine e => e.languages,
+        DesktopAudioCppFfiEngine e => e.languages,
         _ => const [],
       };
+
+  DesktopEngineLibraries get _desktopLibs => desktopLibraries ?? DesktopEngineLibraries.detect();
 
   @override
   String get name => _active?.name ?? 'voiceaccept-routed';
@@ -98,17 +111,67 @@ class RoutedInferenceEngine implements InferenceEngine {
     if (_active != null) await unload();
     final runtime = await resolveRuntimeFor(model);
     if (support.isDesktop) {
-      if (runtime != ModelRuntime.whisperCpp) {
+      final libs = _desktopLibs;
+      if (runtime == ModelRuntime.whisperCpp) {
+        final ffi = desktopWhisperFfi ??
+            (libs.hasWhisper
+                ? DesktopWhisperFfiEngine(support: support, libraries: libs)
+                : null);
+        if (ffi != null && ffi.isAvailable) {
+          try {
+            await ffi.load(model, config: config);
+            _active = ffi;
+            _modelId = model.id;
+            _runtimeKey = ModelRuntime.whisperCpp.name;
+            return;
+          } catch (_) {
+            // Fall back to whisper-cli when the bundled library cannot load.
+          }
+        }
+        await _whisperCli.load(model, config: config);
+        _active = _whisperCli;
+        _modelId = model.id;
+        _runtimeKey = ModelRuntime.whisperCpp.name;
+        return;
+      }
+      if (runtime == ModelRuntime.tinyAsr) {
+        final ffi = desktopTinyAsrFfi ??
+            (libs.hasTinyAsr
+                ? DesktopTinyAsrFfiEngine(support: support, libraries: libs)
+                : null);
+        if (ffi != null && ffi.isAvailable) {
+          await ffi.load(model, config: config);
+          _active = ffi;
+          _modelId = model.id;
+          _runtimeKey = ModelRuntime.tinyAsr.name;
+          return;
+        }
         throw AppException(
           DesktopModelPolicy.rejectionFa(model, support) ??
-              'این مدل روی نسخهٔ دسکتاپ قابل اجرا نیست؛ یک مدل Whisper انتخاب کنید.',
+              'موتور TinyASR دسکتاپ بسته‌بندی نشده است.',
         );
       }
-      await _whisperCli.load(model, config: config);
-      _active = _whisperCli;
-      _modelId = model.id;
-      _runtimeKey = ModelRuntime.whisperCpp.name;
-      return;
+      if (runtime == ModelRuntime.audioCpp) {
+        final ffi = desktopAudioCppFfi ??
+            (libs.hasAudioCpp
+                ? DesktopAudioCppFfiEngine(support: support, libraries: libs)
+                : null);
+        if (ffi != null && ffi.isAvailable) {
+          await ffi.load(model, config: config);
+          _active = ffi;
+          _modelId = model.id;
+          _runtimeKey = ModelRuntime.audioCpp.name;
+          return;
+        }
+        throw AppException(
+          DesktopModelPolicy.rejectionFa(model, support) ??
+              'موتور audio.cpp دسکتاپ بسته‌بندی نشده است.',
+        );
+      }
+      throw AppException(
+        DesktopModelPolicy.rejectionFa(model, support) ??
+            'این مدل روی نسخهٔ دسکتاپ قابل اجرا نیست؛ یک مدل Whisper انتخاب کنید.',
+      );
     }
     final InferenceEngine engine = switch (runtime) {
       ModelRuntime.tinyAsr => _tinyAsr,
@@ -158,7 +221,11 @@ class RoutedInferenceEngine implements InferenceEngine {
   Future<String> fetchSystemInfo() async {
     if (support.isDesktop) {
       final tc = _whisperCli.toolchain;
+      final libs = _desktopLibs;
       return [
+        'موتور دسکتاپ: whisper.cpp FFI — ${libs.hasWhisper ? 'فعال (${libs.whisperLib})' : 'بسته‌بندی نشده'}',
+        'موتور دسکتاپ: TinyASR FFI — ${libs.hasTinyAsr ? 'فعال (${libs.tinyAsrLib})' : 'بسته‌بندی نشده'}',
+        'موتور دسکتاپ: audio.cpp FFI — ${libs.hasAudioCpp ? 'فعال (${libs.audioCppLib})' : 'بسته‌بندی نشده'}',
         'موتور دسکتاپ: whisper.cpp CLI — ${tc.hasWhisperCli ? 'یافت شد (${tc.whisperBinary})' : 'پیدا نشد؛ whisper-cli/whisper را در PATH نصب کنید یا از مدل ابری استفاده کنید'}',
         'ffmpeg: ${tc.hasFfmpeg ? 'فعال (رمزگشایی mp3/ogg و ضبط جایگزین)' : 'نصب نیست — فقط فایل WAV و ضبط زندهٔ محدود'}',
         if (support.isLinux) 'arecord: ${tc.hasArecord ? 'فعال (ضبط زنده)' : 'نصب نیست (alsa-utils)'}',

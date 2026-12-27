@@ -14,7 +14,6 @@ import '../audio/pause_gate.dart';
 import '../audio/vad.dart';
 import '../audio/waveform_mapping.dart';
 import 'dictation_mode_policy.dart';
-import '../audio/wav_codec.dart';
 import '../cloud/cloud_engine.dart';
 import '../cloud/cloud_fallback.dart';
 import '../cloud/cloud_key_store.dart';
@@ -29,6 +28,7 @@ import '../hf_hub/hf_api.dart';
 import '../hf_hub/model_grouping.dart';
 import '../inference/device_benchmark.dart';
 import '../inference/desktop_model_policy.dart';
+import '../inference/desktop_native_engines.dart';
 import '../inference/inference_router.dart';
 import '../inference/file_transcriber.dart';
 import '../inference/inference_engine.dart';
@@ -44,7 +44,9 @@ import '../post_processing/llm_refiner.dart';
 import '../post_processing/post_processing_pipeline.dart';
 import '../post_processing/transcript_dedupe.dart';
 import '../storage/database.dart';
+import '../storage/history_audio_store.dart';
 import '../storage/history_pager.dart';
+import '../storage/history_retention.dart';
 import '../storage/history_search.dart';
 import '../storage/models.dart';
 import '../storage/repositories.dart';
@@ -78,6 +80,16 @@ final initialSettingsProvider = Provider<AppSettings>((ref) => const AppSettings
 
 final audioCaptureProvider = Provider<AudioCaptureService>(
     (ref) => AudioCaptureService(supportOverride: ref.watch(platformSupportProvider)));
+
+/// v2.0.0: encrypted/plain history audio store (AES-256-GCM `VAAU1`).
+final historyAudioStoreProvider = Provider<HistoryAudioStore>((ref) => HistoryAudioStore());
+
+/// v2.0.0: time-based retention cleanup service.
+final historyRetentionProvider = Provider<HistoryRetentionService>(
+    (ref) => HistoryRetentionService(
+          repo: ref.watch(transcriptionRepositoryProvider),
+          audioStore: ref.watch(historyAudioStoreProvider),
+        ));
 final cloudKeyStoreProvider = Provider<CloudKeyStore>((ref) => PlatformCloudKeyStore());
 final cloudServiceProvider = Provider<CloudService>((ref) => CloudService());
 final smartTextServiceProvider = Provider<SmartTextService>(
@@ -589,6 +601,16 @@ class HistoryNotifier extends Notifier<HistoryState> {
     await ref.read(transcriptionRepositoryProvider).delete(id);
     _pager.removeWhere((r) => r.id == id);
     state = state.copyWith(items: _pager.items);
+  }
+
+  /// v2.0.0: deletes only the audio file(s) of a note and keeps its text,
+  /// title, summary, folder, bookmarks and rich content intact.
+  Future<AudioDeletionResult> deleteAudio(TranscriptionRecord record) async {
+    final repo = ref.read(transcriptionRepositoryProvider);
+    final store = ref.read(historyAudioStoreProvider);
+    final result = await store.deleteAudioForRecord(repo, record);
+    _replaceItem(result.updated);
+    return result;
   }
 
   void _replaceItem(TranscriptionRecord updated) {
@@ -1195,6 +1217,11 @@ class DictationController extends Notifier<DictationState> {
   Future<bool> _prepareStart({required bool streaming}) async {
     if (state.status == DictationStatus.listening || state.isBusy || state.batchRunning) return false;
     final settings = ref.read(settingsProvider);
+    // v2.0.0: apply selected desktop microphone + enable switch naturally.
+    ref.read(audioCaptureProvider).configureDesktopMic(
+          deviceId: settings.desktopMicDeviceId,
+          enabled: settings.desktopMicEnabled,
+        );
     final model = _selectedModel(settings);
     if (model == null) {
       _fail('هیچ مدلی انتخاب نشده است. از «مرکز مدل» یک مدل GGML/GGUF/TinyASR دانلود و انتخاب کنید.');
@@ -1206,12 +1233,19 @@ class DictationController extends Notifier<DictationState> {
           '${info.noteFa}');
       return false;
     }
-    // Desktop: TinyASR/audio.cpp runtimes are Android-only; Whisper models run
-    // through the optional whisper-cli hook.
-    final desktopRejection = DesktopModelPolicy.rejectionFa(model, ref.read(platformSupportProvider));
-    if (desktopRejection != null) {
-      _fail(desktopRejection);
-      return false;
+    // Desktop: Whisper runs through whisper-cli or the bundled desktop FFI
+    // library; TinyASR / audio.cpp only when their desktop FFI library is
+    // bundled beside the executable.
+    final desktopSupport = ref.read(platformSupportProvider);
+    if (desktopSupport.isDesktop) {
+      final libs = DesktopEngineLibraries.detect();
+      final ffRuntime = model.runtime == ModelRuntime.tinyAsr.name && libs.hasTinyAsr ||
+          model.runtime == ModelRuntime.audioCpp.name && libs.hasAudioCpp;
+      final desktopRejection = DesktopModelPolicy.rejectionFa(model, desktopSupport);
+      if (desktopRejection != null && !ffRuntime) {
+        _fail(desktopRejection);
+        return false;
+      }
     }
 
     // Memory guard
@@ -1543,13 +1577,13 @@ class DictationController extends Notifier<DictationState> {
   Future<String?> _saveAudioFile(Float32List samples, {required String prefix}) async {
     try {
       if (samples.isEmpty) return null;
-      final base = await ref.read(platformBridgeProvider).getAppDocumentsDir();
-      if (base == null) return null;
-      final dir = Directory(p.join(base, 'audio'));
-      if (!await dir.exists()) await dir.create(recursive: true);
-      final file = File(p.join(dir.path, '${prefix}_${DateTime.now().millisecondsSinceEpoch}.wav'));
-      await file.writeAsBytes(WavCodec.encodeWav16(samples), flush: true);
-      return file.path;
+      final settings = ref.read(settingsProvider);
+      if (!settings.saveHistoryAudio) return null;
+      return await ref.read(historyAudioStoreProvider).saveSamplesWav(
+            samples,
+            prefix: prefix,
+            encrypt: settings.encryptHistoryAudio,
+          );
     } catch (_) {
       return null;
     }
@@ -1649,7 +1683,7 @@ class DictationController extends Notifier<DictationState> {
       }
       // Save the audio of the finalized remainder for playback in History.
       String? audioPath;
-      if (settings.keepAudio && samples.isNotEmpty && segDurationMs >= 200) {
+      if (settings.saveHistoryAudio && samples.isNotEmpty && segDurationMs >= 200) {
         audioPath = await _saveAudioFile(samples, prefix: 'mic');
       }
       state = state.copyWith(
@@ -1985,7 +2019,7 @@ class DictationController extends Notifier<DictationState> {
       final audioMs = result.audioMs;
       final rtf = result.rtf;
       String? audioPath;
-      if (settings.keepAudio && !result.canceled) {
+      if (settings.saveHistoryAudio && !result.canceled) {
         audioPath = await _copyFileToAudioDir(file);
       }
       if (!result.canceled && fullText.isNotEmpty && settings.saveHistory) {
@@ -2039,14 +2073,14 @@ class DictationController extends Notifier<DictationState> {
 
   Future<String?> _copyFileToAudioDir(PickedFile file) async {
     try {
-      final base = await ref.read(platformBridgeProvider).getAppDocumentsDir();
-      if (base == null) return null;
-      final dir = Directory(p.join(base, 'audio'));
-      if (!await dir.exists()) await dir.create(recursive: true);
-      final ext = p.extension(file.name).isEmpty ? '.wav' : p.extension(file.name);
-      final dest = File(p.join(dir.path, 'file_${DateTime.now().millisecondsSinceEpoch}$ext'));
-      await File(file.path).copy(dest.path);
-      return dest.path;
+      final settings = ref.read(settingsProvider);
+      if (!settings.saveHistoryAudio) return null;
+      return await ref.read(historyAudioStoreProvider).saveFileCopy(
+            file.path,
+            prefix: 'file',
+            encrypt: settings.encryptHistoryAudio,
+            originalName: file.name,
+          );
     } catch (_) {
       return null;
     }

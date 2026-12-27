@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 import '../audio/desktop_audio_decoder.dart';
+import '../storage/history_audio_store.dart';
 import 'app_paths.dart';
 import 'desktop_support.dart';
 import 'desktop_tools.dart';
@@ -152,8 +153,14 @@ class PlatformBridge {
 
   final DesktopPlatformSupport? supportOverride;
   final DesktopToolchain? toolchainOverride;
+  final HistoryAudioStore? audioStoreOverride;
 
-  PlatformBridge({this.supportOverride, this.toolchainOverride});
+  PlatformBridge({this.supportOverride, this.toolchainOverride, this.audioStoreOverride});
+
+  HistoryAudioStore? _audioStore;
+  HistoryAudioStore get _audioStoreOrCreate => _audioStore ??= (audioStoreOverride ?? HistoryAudioStore());
+  String? _playbackTempPath;
+  String? _playbackOriginalPath;
 
   DesktopPlatformSupport get support => supportOverride ?? DesktopPlatformSupport.current();
 
@@ -311,14 +318,40 @@ class PlatformBridge {
 
   /// Plays a saved audio file with the native MediaPlayer; returns duration ms
   /// (or -1 when playback could not start). Android-only; desktop returns -1.
+  /// v2.0.0: encrypted `VAAU1` files are transparently decrypted to a temp
+  /// file for playback, and that temp file is deleted on [stopAudio].
   Future<int> playAudio(String path) async {
     if (!isAndroid) return -1;
+    await _cleanupPlaybackTemp();
+    var playPath = path;
     try {
-      return await _channel.invokeMethod<int>('audioPlay', {'path': path}) ?? -1;
+      final resolved = await _audioStoreOrCreate.resolveReadablePath(path);
+      if (resolved != null && resolved != path) {
+        playPath = resolved;
+        _playbackTempPath = resolved;
+        _playbackOriginalPath = path;
+      }
+    } catch (_) {
+      return -1;
+    }
+    try {
+      return await _channel.invokeMethod<int>('audioPlay', {'path': playPath}) ?? -1;
     } on MissingPluginException {
+      await _cleanupPlaybackTemp();
       return -1;
     } on PlatformException {
+      await _cleanupPlaybackTemp();
       return -1;
+    }
+  }
+
+  Future<void> _cleanupPlaybackTemp() async {
+    final temp = _playbackTempPath;
+    final original = _playbackOriginalPath;
+    _playbackTempPath = null;
+    _playbackOriginalPath = null;
+    if (temp != null) {
+      await _audioStoreOrCreate.cleanupTemp(temp, original ?? temp);
     }
   }
 
@@ -353,6 +386,7 @@ class PlatformBridge {
     } on MissingPluginException {
       // non-Android host
     } catch (_) {}
+    await _cleanupPlaybackTemp();
   }
 
   /// App-specific data directory used for downloaded models, saved audio,

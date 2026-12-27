@@ -42,12 +42,28 @@ class AudioCaptureService {
   final Future<Process> Function(String executable, List<String> arguments)? processLauncher;
   final String? windowsDeviceOverride;
 
+  /// v2.0.0: selected desktop microphone + enable switch (settings).
+  String? _desktopMicDeviceId;
+  bool _desktopMicEnabled = true;
+
   AudioCaptureService({
     this.supportOverride,
     this.toolchainOverride,
     this.processLauncher,
     this.windowsDeviceOverride,
-  });
+    String? desktopMicDeviceId,
+    bool desktopMicEnabled = true,
+  })  : _desktopMicDeviceId = desktopMicDeviceId,
+        _desktopMicEnabled = desktopMicEnabled;
+
+  /// Applies the chosen desktop microphone/device switch; recreates the
+  /// recorder only when it is not running.
+  void configureDesktopMic({String? deviceId, bool enabled = true}) {
+    final changed = deviceId != _desktopMicDeviceId || enabled != _desktopMicEnabled;
+    _desktopMicDeviceId = deviceId;
+    _desktopMicEnabled = enabled;
+    if (changed && !_running) _desktop = null;
+  }
 
   DesktopPlatformSupport get _support => supportOverride ?? DesktopPlatformSupport.current();
 
@@ -65,6 +81,8 @@ class AudioCaptureService {
       toolchain: toolchainOverride,
       processLauncher: processLauncher,
       windowsDeviceOverride: windowsDeviceOverride,
+      deviceId: _desktopMicDeviceId,
+      enabled: _desktopMicEnabled,
     );
   }
 

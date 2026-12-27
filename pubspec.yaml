@@ -1,7 +1,7 @@
 name: voiceaccept
 description: "VoiceAccept — offline real-time Persian/English speech-to-text & global dictation (Wispr Flow style)"
 publish_to: 'none'
-version: 1.9.0+13
+version: 2.0.0+14
 
 environment:
   sdk: ^3.14.4
@@ -17,6 +17,7 @@ dependencies:
   sqflite: ^2.4.8
   path: ^1.9.1
   crypto: ^3.0.8
+  ffi: ^2.1.0
   flutter_svg: ^2.6.0
   cryptography: ^2.9.0
   http: ^1.7.0

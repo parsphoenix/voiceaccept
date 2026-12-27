@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../audio/wav_codec.dart';
 import '../cloud/cloud_models.dart';
 import '../core/formatting.dart';
+import '../storage/history_audio_store.dart';
 import '../post_processing/action_extractor.dart';
 import '../post_processing/calendar_event_text.dart';
 import '../storage/models.dart';
@@ -20,12 +21,15 @@ import 'widgets/waveform_view.dart';
 /// «تشخیص گوینده» (speaker diarization).
 
 /// Loads mono 16 kHz samples from a stored WAV recording (null when missing).
+/// v2.0.0: transparently decrypts `.vaenc` (`VAAU1`) recordings too.
 Future<Float32List?> loadRecordAudio(WidgetRef ref, String? audioPath) async {
   if (audioPath == null || audioPath.trim().isEmpty) return null;
   try {
     final f = File(audioPath);
     if (!await f.exists()) return null;
-    final dec = WavCodec.decodeTo16kMono(await f.readAsBytes());
+    final bytes = await HistoryAudioStore().readDecryptedBytes(audioPath);
+    if (bytes == null) return null;
+    final dec = WavCodec.decodeTo16kMono(bytes);
     return dec?.samples;
   } catch (_) {
     return null;

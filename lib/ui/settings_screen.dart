@@ -14,6 +14,7 @@ import 'desktop_file_picker.dart';
 import 'providers.dart';
 import 'widgets/app_widgets.dart';
 import 'widgets/desktop_setup_cards.dart';
+import 'widgets/desktop_v2_cards.dart';
 import 'widgets/waveform_view.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -399,6 +400,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           )
           else
             const DesktopSetupCard(),
+          if (support.isDesktop) ...[
+            const DesktopMicCard(),
+            DesktopIntegrationCard(
+              trailing: resetButton(SettingsSection.desktop, 'دسکتاپ'),
+            ),
+          ],
           if (support.isAndroid)
             SectionCard(
             icon: 'mic',
@@ -593,14 +600,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('ذخیرهٔ فایل صوتی برای پخش در تاریخچه'),
-                  subtitle: const Text('صدای ضبط‌ها روی همین گوشی (WAV) ذخیره می‌شود تا در تاریخچه قابل پخش و مقایسه باشد.'),
+                  title: const Text('ذخیرهٔ فایل صوتی برای پخش در تاریخچه (سازگاری نسخهٔ قبل)'),
+                  subtitle: const Text('در کارت «تاریخچه، ذخیرهٔ صدا و حریم خصوصی» پایین‌تر قابل تنظیم است؛ این کلید نسخهٔ قدیمی را هم‌زمان به‌روز می‌کند.'),
                   value: settings.keepAudio,
-                  onChanged: (v) => notifier.update((s) => s.copyWith(keepAudio: v)),
+                  onChanged: (v) => notifier.update((s) => s.copyWith(keepAudio: v, saveHistoryAudio: v)),
                 ),
               ],
             ),
           ),
+          HistoryPrivacyCard(trailing: resetButton(SettingsSection.historyPrivacy, 'تاریخچه و حریم خصوصی')),
           SectionCard(
             icon: 'globe',
             title: 'زبان و ظاهر (Language / Theme)',
@@ -943,10 +951,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('VoiceAccept 1.9.0 — دیکتهٔ آفلاین و ابری فارسی/انگلیسی',
+                          Text('VoiceAccept 2.0.0 — دیکتهٔ آفلاین و ابری فارسی/انگلیسی',
                               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.8)),
                           SizedBox(height: 3),
-                          Text('نسخهٔ 1.9.0 (build 13) · whisper.cpp 1.9.6 · TinyASR + tinylid · audio.cpp · Cloud · Desktop',
+                          Text('نسخهٔ 2.0.0 (build 14) · whisper.cpp 1.9.6 · TinyASR + tinylid · audio.cpp · Cloud · Desktop',
                               style: TextStyle(fontSize: 11)),
                         ],
                       ),

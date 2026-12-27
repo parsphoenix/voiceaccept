@@ -13,6 +13,7 @@ import 'providers.dart';
 import 'settings_screen.dart';
 import 'widgets/app_widgets.dart';
 import 'widgets/desktop_frame.dart';
+import 'widgets/desktop_v2_cards.dart';
 
 class VoiceAcceptApp extends ConsumerWidget {
   const VoiceAcceptApp({super.key});
@@ -98,10 +99,13 @@ class _AppShellState extends State<AppShell> {
       backgroundColor: theme.scaffoldBackgroundColor,
       // Desktop polish: content is centered and capped at 1080 px on wide
       // windows; phones (narrower than the cap) keep their exact layout.
-      body: DesktopContentFrame(
-        child: SafeArea(
-          bottom: false,
-          child: IndexedStack(index: _index, children: _screens),
+      // v2.0.0: DesktopDictationLink wires the global hotkey / pill / injection.
+      body: DesktopDictationLink(
+        child: DesktopContentFrame(
+          child: SafeArea(
+            bottom: false,
+            child: IndexedStack(index: _index, children: _screens),
+          ),
         ),
       ),
       bottomNavigationBar: _FloatingPillDock(
