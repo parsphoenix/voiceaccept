@@ -95,5 +95,5 @@ if (Has-Engine "audiocpp") {
   }
 }
 
-Write-Host "== Desktop engine outputs in $Out:"
+Write-Host "== Desktop engine outputs in ${Out}:"
 Get-ChildItem $Out | Format-Table Name, Length
