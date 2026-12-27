@@ -28,6 +28,7 @@ import '../hf_hub/download_queue.dart';
 import '../hf_hub/hf_api.dart';
 import '../hf_hub/model_grouping.dart';
 import '../inference/device_benchmark.dart';
+import '../inference/desktop_model_policy.dart';
 import '../inference/inference_router.dart';
 import '../inference/file_transcriber.dart';
 import '../inference/inference_engine.dart';
@@ -48,6 +49,7 @@ import '../storage/history_search.dart';
 import '../storage/models.dart';
 import '../storage/repositories.dart';
 import '../storage/session_journal.dart';
+import '../system_integration/desktop_support.dart';
 import '../system_integration/platform_bridge.dart';
 
 // ---------------------------------------------------------------------------
@@ -74,15 +76,23 @@ final folderRepositoryProvider = Provider<FolderRepository>(
 /// Overridden in `main()` with the settings loaded from SQLite before runApp.
 final initialSettingsProvider = Provider<AppSettings>((ref) => const AppSettings());
 
-final audioCaptureProvider = Provider<AudioCaptureService>((ref) => AudioCaptureService());
+final audioCaptureProvider = Provider<AudioCaptureService>(
+    (ref) => AudioCaptureService(supportOverride: ref.watch(platformSupportProvider)));
 final cloudKeyStoreProvider = Provider<CloudKeyStore>((ref) => PlatformCloudKeyStore());
 final cloudServiceProvider = Provider<CloudService>((ref) => CloudService());
 final smartTextServiceProvider = Provider<SmartTextService>(
     (ref) => SmartTextService(cloud: ref.watch(cloudServiceProvider)));
+/// Platform capability flags (IME, bubble, tile, JNI, calendar intent…).
+/// Desktop hosts get clean fallbacks instead of missing-plugin errors.
+final platformSupportProvider =
+    Provider<DesktopPlatformSupport>((ref) => DesktopPlatformSupport.current());
 /// Routes each model to its real bundled engine (whisper.cpp / TinyASR native /
-/// audio.cpp TinyASR GGUF).
-final whisperEngineProvider = Provider<RoutedInferenceEngine>((ref) => RoutedInferenceEngine());
-final platformBridgeProvider = Provider<PlatformBridge>((ref) => PlatformBridge());
+/// audio.cpp TinyASR GGUF); on desktop Whisper models go to the optional
+/// `whisper-cli` hook instead of the Android JNI engines.
+final whisperEngineProvider = Provider<RoutedInferenceEngine>(
+    (ref) => RoutedInferenceEngine(support: ref.watch(platformSupportProvider)));
+final platformBridgeProvider = Provider<PlatformBridge>(
+    (ref) => PlatformBridge(supportOverride: ref.watch(platformSupportProvider)));
 final llmRefinerProvider = Provider<LlmRefiner>((ref) {
   final s = ref.watch(settingsProvider);
   return LlmRefiner(
@@ -1196,6 +1206,13 @@ class DictationController extends Notifier<DictationState> {
           '${info.noteFa}');
       return false;
     }
+    // Desktop: TinyASR/audio.cpp runtimes are Android-only; Whisper models run
+    // through the optional whisper-cli hook.
+    final desktopRejection = DesktopModelPolicy.rejectionFa(model, ref.read(platformSupportProvider));
+    if (desktopRejection != null) {
+      _fail(desktopRejection);
+      return false;
+    }
 
     // Memory guard
     var warning = '';
@@ -1256,7 +1273,14 @@ class DictationController extends Notifier<DictationState> {
       await _startJournal();
       await _audio.start(sampleRate: 16000);
       _sub?.cancel();
-      _sub = _audio.packets.listen(_onPacket);
+      _sub = _audio.packets.listen(_onPacket, onError: (Object e) {
+        // Desktop CLI recorder exited unexpectedly (device busy / no audio
+        // server): stop cleanly and show the honest reason instead of crashing.
+        if (state.status == DictationStatus.listening) {
+          _fail(e is AudioCaptureException ? e.message : 'ضبط صدا متوقف شد: $e');
+          unawaited(_audio.stop().then((_) {}, onError: (_) {}));
+        }
+      });
       // v1.8.0: only «استریمینگ» starts the live partial-decoding timer; in
       // «زنده» the audio is recorded silently and transcribed after stop.
       if (DictationModePolicy.liveTickWhileListening(streaming: _streaming)) {
@@ -1272,7 +1296,9 @@ class DictationController extends Notifier<DictationState> {
       );
       return true;
     } catch (e) {
-      _fail(e is AppException ? e.message : 'شروع ضبط ناموفق بود: $e');
+      _fail(e is AppException
+          ? (e.detail == null || e.detail!.isEmpty ? e.message : '${e.message} — ${e.detail}')
+          : 'شروع ضبط ناموفق بود: $e');
       try {
         await _audio.stop();
       } catch (_) {}
@@ -1861,6 +1887,10 @@ class DictationController extends Notifier<DictationState> {
     }
     if (!model.supported) {
       throw AppException('این مدل روی موتور بسته‌بندی‌شدهٔ این نسخه اجرا نمی‌شود.');
+    }
+    final desktopRejection = DesktopModelPolicy.rejectionFa(model, ref.read(platformSupportProvider));
+    if (desktopRejection != null) {
+      throw AppException(desktopRejection);
     }
     final pipeline = ref.read(postPipelineProvider);
     _cancelFile = false;

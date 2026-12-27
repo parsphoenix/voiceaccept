@@ -2,16 +2,18 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 
 import '../audio/mic_sensitivity.dart';
 import '../core/formatting.dart';
 import '../core/theme.dart';
+import '../editor/export_saver.dart';
 import '../storage/backup.dart';
 import '../storage/models.dart';
 import '../system_integration/desktop_ios_adapters.dart';
+import 'desktop_file_picker.dart';
 import 'providers.dart';
 import 'widgets/app_widgets.dart';
+import 'widgets/desktop_setup_cards.dart';
 import 'widgets/waveform_view.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -133,17 +135,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final bytes = await BackupCrypto.encryptBackup(data, password);
       String? savedPath;
       try {
-        final base = await ref.read(platformBridgeProvider).getAppDocumentsDir();
-        if (base != null) {
-          final dir = Directory(p.join(base, 'backups'));
-          if (!await dir.exists()) await dir.create(recursive: true);
-          final now = DateTime.now();
-          final stamp = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
-              '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
-          final file = File(p.join(dir.path, 'voiceaccept_backup_$stamp.vab'));
-          await file.writeAsBytes(bytes, flush: true);
-          savedPath = file.path;
-        }
+        final stamp = ExportSaver.timestamp(DateTime.now());
+        savedPath = await ExportSaver.saveBytes(
+          bytes,
+          fileName: 'voiceaccept_backup_$stamp.vab',
+          subdir: 'backups',
+        );
       } catch (_) {}
       if (!mounted) return;
       await showDialog<void>(
@@ -182,7 +179,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       showAppSnack(context, 'ابتدا رمز پشتیبان را در کادر بالا وارد کنید', error: true);
       return;
     }
-    final file = await ref.read(platformBridgeProvider).pickFile(kind: 'backup');
+    final file = await pickFileForImport(context, ref, kind: 'backup');
     if (file == null || !mounted) return;
     setState(() => _backupBusy = true);
     try {
@@ -225,6 +222,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settings = ref.watch(settingsProvider);
     _init(settings);
     final status = ref.watch(deviceStatusProvider);
+    final support = ref.watch(platformSupportProvider);
     final notifier = ref.read(settingsProvider.notifier);
     final bridge = ref.read(platformBridgeProvider);
     final scheme = Theme.of(context).colorScheme;
@@ -255,7 +253,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(BentoSpace.page, 2, BentoSpace.page, 110),
         children: [
-          SectionCard(
+          if (support.isAndroid)
+            SectionCard(
             icon: 'settings',
             title: 'راه‌اندازی اندروید',
             subtitle: status.deviceModel.isEmpty
@@ -397,8 +396,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
-          ),
-          SectionCard(
+          )
+          else
+            const DesktopSetupCard(),
+          if (support.isAndroid)
+            SectionCard(
             icon: 'mic',
             title: 'حباب شناور و کیبورد',
             subtitle: 'حباب میکروفن همیشه روی صفحه (FloatingBubbleService)',
@@ -476,7 +478,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
-          ),
+          )
+          else
+            const DesktopAndroidOnlyCard(),
           SectionCard(
             icon: 'bolt',
             title: 'موتور و صدا (Audio / VAD / Engine)',
@@ -884,7 +888,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SectionCard(
             icon: 'keyboard',
             title: 'پلتفرم‌ها و دکمه‌های میان‌بر',
-            subtitle: 'جزئیات یکپارچگی ویندوز، لینوکس و iOS (اندروید در این نسخه پیاده‌سازی شده است).',
+            subtitle: support.isAndroid
+                ? 'جزئیات یکپارچگی ویندوز، لینوکس و iOS (اندروید در این نسخه پیاده‌سازی شده است).'
+                : 'جزئیات یکپارچگی ویندوز، لینوکس و iOS — در نسخهٔ دسکتاپ، پلتفرم ${support.displayNameFa} فعال است و امکانات فقط‌اندرویدی در دسترس نیستند.',
             child: Column(
               children: [
                 for (final spec in platformAdapterSpecs)
@@ -937,10 +943,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('VoiceAccept 1.8.0 — دیکتهٔ آفلاین و ابری فارسی/انگلیسی',
+                          Text('VoiceAccept 1.9.0 — دیکتهٔ آفلاین و ابری فارسی/انگلیسی',
                               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.8)),
                           SizedBox(height: 3),
-                          Text('نسخهٔ 1.8.0 (build 12) · whisper.cpp 1.9.6 · TinyASR + tinylid · audio.cpp · Cloud',
+                          Text('نسخهٔ 1.9.0 (build 13) · whisper.cpp 1.9.6 · TinyASR + tinylid · audio.cpp · Cloud · Desktop',
                               style: TextStyle(fontSize: 11)),
                         ],
                       ),
@@ -948,11 +954,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
                 const SizedBox(height: 9),
-                const Text(
-                  'موتورها: whisper.cpp (libvoicewhisper.so، GGML/GGUF)، TinyASR بومی (libvoicetinyasr.so، پک‌های ‎.tzf.gz) '
-                  'و audio.cpp (libaudiocpp.so، GGUF خانوادهٔ TinyASR). همه برای arm64-v8a و armeabi-v7a. '
-                  'رونویسی آفلاین کاملاً روی همین گوشی انجام می‌شود. اگر خودتان در مرکز مدل → آنلاین کلید یک ارائه‌دهنده (OpenAI/Groq/Deepgram/Gemini/سفارشی) را وارد کنید، صوت برای رونویسی، خلاصه یا ترجمه به همان سرویس ارسال می‌شود؛ کلید در Android Keystore رمزنگاری می‌شود.',
-                  style: TextStyle(fontSize: 11.5, height: 1.6),
+                Text(
+                  support.isAndroid
+                      ? 'موتورها: whisper.cpp (libvoicewhisper.so، GGML/GGUF)، TinyASR بومی (libvoicetinyasr.so، پک‌های ‎.tzf.gz) '
+                          'و audio.cpp (libaudiocpp.so، GGUF خانوادهٔ TinyASR). همه برای arm64-v8a و armeabi-v7a. '
+                          'رونویسی آفلاین کاملاً روی همین گوشی انجام می‌شود. اگر خودتان در مرکز مدل → آنلاین کلید یک ارائه‌دهنده (OpenAI/Groq/Deepgram/Gemini/سفارشی) را وارد کنید، صوت برای رونویسی، خلاصه یا ترجمه به همان سرویس ارسال می‌شود؛ کلید در Android Keystore رمزنگاری می‌شود.'
+                      : 'نسخهٔ دسکتاپ (${support.displayNameFa}): پایگاه‌دادهٔ SQLite واقعی با sqflite_common_ffi، رونویسی ابری و رونویسی فایل، '
+                          'خروجی‌های TXT/MD/SRT/DOCX/PDF در Downloads/VoiceAccept، ضبط زنده از طریق arecord/ffmpeg و رونویسی آفلاین از طریق whisper-cli. '
+                          'موتورهای JNI اندروید (TinyASR/audio.cpp/whisper.cpp JNI)، کیبورد IME، حباب شناور و کاشی Quick Settings در دسکتاپ در دسترس نیستند. '
+                          'کلید API ابری در فایل محلی cloud_keys.json با دسترسی محدود ‎(chmod 600) ذخیره می‌شود.',
+                  style: const TextStyle(fontSize: 11.5, height: 1.6),
                 ),
                 const SizedBox(height: 6),
                 const Text(
@@ -966,7 +977,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   builder: (ctx, snap) => Text(
                     snap.hasData && snap.data!.isNotEmpty ? snap.data! : 'موتورها: —',
                     style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
-                    textDirection: TextDirection.ltr,
+                    textDirection: support.isAndroid ? TextDirection.ltr : TextDirection.rtl,
                   ),
                 ),
               ],

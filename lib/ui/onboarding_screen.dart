@@ -9,6 +9,7 @@ import '../hf_hub/model_grouping.dart';
 import '../post_processing/language_mode.dart';
 import 'providers.dart';
 import 'widgets/app_widgets.dart';
+import 'widgets/desktop_frame.dart';
 import 'widgets/waveform_view.dart';
 
 /// Simple 3-step first-run onboarding in the Bento Glass style:
@@ -104,13 +105,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final status = ref.watch(deviceStatusProvider);
+    final support = ref.watch(platformSupportProvider);
     final downloads = ref.watch(downloadsProvider);
     final scheme = Theme.of(context).colorScheme;
     final pack = _recommendedPack();
     final activeDownload = downloads.where((d) => !d.isTerminal).toList();
 
     return Scaffold(
-      body: SafeArea(
+      body: DesktopContentFrame(
+        child: SafeArea(
         child: Column(
           children: [
             Padding(
@@ -234,7 +237,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ],
                     ),
                   ),
-                  _step(
+                  if (support.isAndroid)
+                    _step(
                     context,
                     stepIndex: 2,
                     title: '۳. کیبورد صوتی را فعال کنید',
@@ -280,7 +284,32 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant, height: 1.6)),
                       ],
                     ),
-                  ),
+                  )
+                  else
+                    _step(
+                      context,
+                      stepIndex: 2,
+                      title: '۳. آمادهٔ شروع روی دسکتاپ',
+                      subtitle: 'کیبورد صوتی IME و حباب شناور فقط اندروید هستند؛ در دسکتاپ این‌طور رونویسی کنید:',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _desktopHint(
+                              scheme, 'مدل ابری: مرکز مدل → آنلاین، کلید API (OpenAI / Groq / Deepgram / Gemini / سفارشی) را وارد و یک مدل گفتار‌به‌متن انتخاب کنید.'),
+                          _desktopHint(
+                              scheme, 'آفلاین: دستور whisper-cli از whisper.cpp را در PATH نصب کنید و یک مدل Whisper (‎.bin / ‎.ggml / ‎.gguf) از مرکز مدل دانلود کنید.'),
+                          _desktopHint(
+                              scheme, 'رونویسی فایل: در حالت «فایل» مسیر WAV را وارد کنید؛ mp3/ogg/opus/m4a/flac با نصب ffmpeg رونویسی می‌شوند.'),
+                          _desktopHint(
+                              scheme, 'خروجی‌های TXT/MD/SRT/DOCX/PDF در پوشهٔ Downloads/VoiceAccept ذخیره می‌شوند و مسیر دقیق نمایش داده می‌شود.'),
+                          const SizedBox(height: 6),
+                          Text(
+                              'ضبط زندهٔ میکروفن روی لینوکس به arecord یا ffmpeg و روی ویندوز به ffmpeg نیاز دارد؛ بدون آن‌ها حالت «فایل» و مدل ابری کار می‌کنند.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant, height: 1.6)),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -330,9 +359,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
           ],
         ),
+        ),
       ),
     );
   }
+
+  Widget _desktopHint(ColorScheme scheme, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('•  '),
+            Expanded(child: Text(text, style: const TextStyle(fontSize: 12, height: 1.65))),
+          ],
+        ),
+      );
 
   Widget _step(
     BuildContext context, {

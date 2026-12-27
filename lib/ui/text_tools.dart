@@ -9,6 +9,7 @@ import '../audio/wav_codec.dart';
 import '../cloud/cloud_models.dart';
 import '../core/formatting.dart';
 import '../post_processing/action_extractor.dart';
+import '../post_processing/calendar_event_text.dart';
 import '../storage/models.dart';
 import 'providers.dart';
 import 'widgets/app_widgets.dart';
@@ -41,6 +42,18 @@ Future<CloudConfig?> _chatConfig(WidgetRef ref) async {
 
 Future<void> _addToCalendar(BuildContext context, WidgetRef ref, ExtractedAction action) async {
   final bridge = ref.read(platformBridgeProvider);
+  final support = ref.read(platformSupportProvider);
+  if (!support.supportsAndroidCalendarIntent) {
+    // Desktop: no cross-platform calendar intent — copy a clean structured
+    // event text to the clipboard with a clear confirmation instead.
+    final text = CalendarEventText.format(action);
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    showAppSnack(
+        context,
+        'افزودن مستقیم به تقویم فقط روی اندروید است؛ متن رویداد در کلیپ‌بورد کپی شد — در تقویم خود جای‌گذاری کنید');
+    return;
+  }
   final due = action.due;
   if (due == null) {
     // No date/time: default to today at 09:00 — the user can adjust in the

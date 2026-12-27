@@ -19,6 +19,7 @@ import '../inference/model_advisor.dart';
 import '../inference/model_format_router.dart';
 import '../inference/pytorch_resolver.dart';
 import '../storage/models.dart';
+import 'desktop_file_picker.dart';
 import 'providers.dart';
 import 'widgets/app_widgets.dart';
 import 'widgets/waveform_view.dart';
@@ -297,7 +298,7 @@ class _ModelHubScreenState extends ConsumerState<ModelHubScreen> {
       );
 
   Future<void> _importLocalModel() async {
-    final file = await ref.read(platformBridgeProvider).pickFile(kind: 'model');
+    final file = await pickFileForImport(context, ref, kind: 'model');
     if (!mounted || file == null) return;
     var info = ModelFormatRouter.detectFileName(file.name);
     // A .gguf without a telling file name: sniff the GGUF header so a TinyASR
@@ -1492,7 +1493,16 @@ class _OnlineModelsTabState extends ConsumerState<_OnlineModelsTab> {
             cloudProviderId: _providerId,
             cloudBaseUrl: info.id == 'custom' ? _baseCtrl.text.trim() : s.cloudBaseUrl,
           ));
-      if (mounted) showAppSnack(context, key.isEmpty ? 'کلید حذف شد' : 'کلید با Keystore رمزنگاری و ذخیره شد');
+      final isAndroid = ref.read(platformSupportProvider).isAndroid;
+      if (mounted) {
+        showAppSnack(
+            context,
+            key.isEmpty
+                ? 'کلید حذف شد'
+                : isAndroid
+                    ? 'کلید با Keystore رمزنگاری و ذخیره شد'
+                    : 'کلید در فایل محلی با دسترسی محدود ‎(600) ذخیره شد');
+      }
     } catch (e) {
       if (mounted) showAppSnack(context, 'ذخیرهٔ کلید ناموفق بود: $e', error: true);
     } finally {
@@ -1615,7 +1625,8 @@ class _OnlineModelsTabState extends ConsumerState<_OnlineModelsTab> {
               Expanded(
                 child: Text(
                   'مدل‌های ابری اختیاری‌اند: کلید API را وارد کنید، فهرست مدل‌های گفتار‌به‌متن را از خود ارائه‌دهنده بگیرید و یکی را انتخاب کنید. '
-                  'کلید در Android Keystore رمزنگاری می‌شود و در لاگ‌ها نوشته نمی‌شود. اگر سرویس ابری وسط کار خطا بدهد، ضبط از دست نمی‌رود و خودکار به موتور آفلاین برمی‌گردد. '
+                  '${ref.watch(platformSupportProvider).isAndroid ? 'کلید در Android Keystore رمزنگاری می‌شود و در لاگ‌ها نوشته نمی‌شود.' : 'Keystore فقط روی اندروید است؛ در دسکتاپ کلید در فایل محلی cloud_keys.json داخل پوشهٔ دادهٔ برنامه با دسترسی محدود ‎(chmod 600) ذخیره می‌شود و هرگز در settings یا لاگ نوشته نمی‌شود.'} '
+                  'اگر سرویس ابری وسط کار خطا بدهد، ضبط از دست نمی‌رود و خودکار به موتور آفلاین برمی‌گردد. '
                   'استریم زنده برای مدل‌های ابری در دسترس نیست (در پایان ضبط ارسال می‌شود).',
                   style: TextStyle(fontSize: 11.2, color: scheme.onSurfaceVariant, height: 1.65),
                 ),

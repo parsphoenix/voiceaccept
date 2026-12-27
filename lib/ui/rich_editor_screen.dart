@@ -1,13 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 
 import '../cloud/cloud_engine.dart';
 import '../core/theme.dart';
 import '../editor/document_exporter.dart';
+import '../editor/export_saver.dart';
 import '../editor/rich_document.dart';
 import '../post_processing/auto_paragraph.dart';
 import '../post_processing/smart_formatting.dart';
@@ -16,6 +14,7 @@ import 'append_recording_screen.dart';
 import 'providers.dart';
 import 'text_tools.dart';
 import 'widgets/app_widgets.dart';
+import 'widgets/desktop_frame.dart';
 import 'widgets/waveform_view.dart';
 
 class RichEditorResult {
@@ -299,39 +298,21 @@ class _RichEditorScreenState extends ConsumerState<RichEditorScreen> {
     return t.isNotEmpty ? t : 'رونویسی VoiceAccept';
   }
 
-  String _safeFileBase(String raw) {
-    final safe = raw
-        .replaceAll(RegExp(r'[\\/:*?"<>|\r\n]+'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    final short = safe.length > 48 ? safe.substring(0, 48).trim() : safe;
-    return short.isEmpty ? 'voiceaccept' : short;
-  }
-
   Future<void> _export(String kind) async {
     if (_exportBusy) return;
     _exportBusy = true;
     try {
       final doc = _documentWithExtrasForExport();
-      final base = await ref.read(platformBridgeProvider).getAppDocumentsDir();
-      if (base == null) {
-        if (mounted) showAppSnack(context, 'مسیر ذخیره در این دستگاه در دسترس نیست', error: true);
-        return;
-      }
-      final dir = Directory(p.join(base, 'exports'));
-      if (!await dir.exists()) await dir.create(recursive: true);
       final now = DateTime.now();
-      final stamp = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
-          '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
+      final stamp = ExportSaver.timestamp(now);
       String path;
-      String title = _docTitle;
+      final String title = _docTitle;
       var srtEstimated = false;
       String mimeType;
+      final safeBase = ExportSaver.safeFileName(title, fallback: 'voiceaccept');
       if (kind == 'docx') {
         final bytes = DocxExporter.buildBytes(doc, title: title);
-        final f = File(p.join(dir.path, '${_safeFileBase(title)}_$stamp.docx'));
-        await f.writeAsBytes(bytes, flush: true);
-        path = f.path;
+        path = await ExportSaver.saveBytes(bytes, fileName: '${safeBase}_$stamp.docx') ?? '';
         mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
       } else if (kind == 'srt') {
         final stored = widget.record?.timedSegments ?? const <StoredTimedSegment>[];
@@ -345,9 +326,7 @@ class _RichEditorScreenState extends ConsumerState<RichEditorScreen> {
           title: title,
         );
         srtEstimated = built.estimated;
-        final f = File(p.join(dir.path, '${_safeFileBase(title)}_$stamp.srt'));
-        await f.writeAsString(built.content, flush: true);
-        path = f.path;
+        path = await ExportSaver.saveText(built.content, fileName: '${safeBase}_$stamp.srt') ?? '';
         mimeType = SrtExporter.mimeType;
       } else {
         final regular = await rootBundle.load('assets/fonts/Vazirmatn-Regular.ttf');
@@ -358,12 +337,15 @@ class _RichEditorScreenState extends ConsumerState<RichEditorScreen> {
           boldFontBytes: bold.buffer.asUint8List(),
           title: title,
         );
-        final f = File(p.join(dir.path, '${_safeFileBase(title)}_$stamp.pdf'));
-        await f.writeAsBytes(bytes, flush: true);
-        path = f.path;
+        path = await ExportSaver.saveBytes(bytes, fileName: '${safeBase}_$stamp.pdf') ?? '';
         mimeType = 'application/pdf';
       }
       if (!mounted) return;
+      if (path.isEmpty) {
+        showAppSnack(context, 'مسیر ذخیره در این دستگاه در دسترس نیست', error: true);
+        return;
+      }
+      final support = ref.read(platformSupportProvider);
       final share = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -387,18 +369,25 @@ class _RichEditorScreenState extends ConsumerState<RichEditorScreen> {
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('بستن')),
             FilledButton.icon(
               onPressed: () => Navigator.pop(ctx, true),
-              icon: const Icon(Icons.share_rounded, size: 17),
-              label: const Text('اشتراک‌گذاری'),
+              icon: Icon(support.supportsShareSheet ? Icons.share_rounded : Icons.folder_open_rounded, size: 17),
+              label: Text(support.supportsShareSheet ? 'اشتراک‌گذاری' : 'باز کردن پوشه'),
             ),
           ],
         ),
       );
       if (share == true) {
-        final ok = await ref.read(platformBridgeProvider).shareFile(
-              path,
-              mimeType: mimeType,
-            );
-        if (!ok && mounted) showAppSnack(context, 'اشتراک‌گذاری فایل در دسترس نبود', error: true);
+        final bridge = ref.read(platformBridgeProvider);
+        final ok = support.supportsShareSheet
+            ? await bridge.shareFile(path, mimeType: mimeType)
+            : await bridge.revealFile(path);
+        if (!ok && mounted) {
+          showAppSnack(
+              context,
+              support.supportsShareSheet
+                  ? 'اشتراک‌گذاری فایل در دسترس نبود'
+                  : 'باز کردن پوشه ناموفق بود؛ مسیر ذخیره در کادر بالا آمده است',
+              error: true);
+        }
       }
     } catch (e) {
       if (mounted) showAppSnack(context, 'خروجی ناموفق بود: $e', error: true);
@@ -515,31 +504,33 @@ class _RichEditorScreenState extends ConsumerState<RichEditorScreen> {
       ),
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            _buildToolbar(context, scheme, isDark),
-            if (_showFind) _buildFindBar(context, scheme),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(BentoSpace.page, 6, BentoSpace.page, 120),
-                children: [
-                  _buildEditorCard(context, scheme, isDark),
-                  const SizedBox(height: 8),
-                  _buildActionsCard(context, scheme),
-                  if (widget.record?.id != null) ...[
+        child: DesktopContentFrame(
+          child: Column(
+            children: [
+              _buildToolbar(context, scheme, isDark),
+              if (_showFind) _buildFindBar(context, scheme),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(BentoSpace.page, 6, BentoSpace.page, 120),
+                  children: [
+                    _buildEditorCard(context, scheme, isDark),
                     const SizedBox(height: 8),
-                    _buildAppendCard(context, scheme),
+                    _buildActionsCard(context, scheme),
+                    if (widget.record?.id != null) ...[
+                      const SizedBox(height: 8),
+                      _buildAppendCard(context, scheme),
+                    ],
+                    const SizedBox(height: 8),
+                    if (_summaryCtrl.text.isNotEmpty || _summaryBusy) _buildSummaryCard(context, scheme),
+                    if (_translationCtrl.text.isNotEmpty || _translationBusy) ...[
+                      if (_summaryCtrl.text.isNotEmpty || _summaryBusy) const SizedBox(height: 8),
+                      _buildTranslationCard(context, scheme),
+                    ],
                   ],
-                  const SizedBox(height: 8),
-                  if (_summaryCtrl.text.isNotEmpty || _summaryBusy) _buildSummaryCard(context, scheme),
-                  if (_translationCtrl.text.isNotEmpty || _translationBusy) ...[
-                    if (_summaryCtrl.text.isNotEmpty || _summaryBusy) const SizedBox(height: 8),
-                    _buildTranslationCard(context, scheme),
-                  ],
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

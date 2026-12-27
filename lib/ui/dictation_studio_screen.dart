@@ -14,12 +14,14 @@ import '../inference/model_advisor.dart';
 import '../post_processing/auto_paragraph.dart';
 import '../post_processing/edit_learner.dart';
 import '../editor/document_exporter.dart';
+import '../editor/export_saver.dart';
 import '../post_processing/exporters.dart';
 import '../post_processing/language_mode.dart';
 import '../post_processing/smart_formatting.dart';
 import '../storage/models.dart';
 import '../storage/session_journal.dart';
 import '../system_integration/platform_bridge.dart';
+import 'desktop_file_picker.dart';
 import 'focus_dictation_screen.dart';
 import 'providers.dart';
 import 'rich_editor_screen.dart';
@@ -574,10 +576,17 @@ class _DictationStudioScreenState extends ConsumerState<DictationStudioScreen> w
       showAppSnack(context, 'متنی برای اشتراک‌گذاری وجود ندارد');
       return;
     }
-    final ok = await ref.read(platformBridgeProvider).shareText(text);
+    final support = ref.read(platformSupportProvider);
+    final ok = support.supportsShareSheet ? await ref.read(platformBridgeProvider).shareText(text) : false;
     if (!ok) {
       await Clipboard.setData(ClipboardData(text: text));
-      if (mounted) showAppSnack(context, 'اشتراک‌گذاری در این دستگاه در دسترس نبود؛ متن کپی شد');
+      if (mounted) {
+        showAppSnack(
+            context,
+            support.supportsShareSheet
+                ? 'اشتراک‌گذاری در این دستگاه در دسترس نبود؛ متن کپی شد'
+                : 'اشتراک‌گذاری سیستمی روی دسکتاپ نیست؛ متن در کلیپ‌بورد کپی شد');
+      }
     }
   }
 
@@ -623,19 +632,12 @@ class _DictationStudioScreenState extends ConsumerState<DictationStudioScreen> w
 
     String? savedPath;
     try {
-      final base = await ref.read(platformBridgeProvider).getAppDocumentsDir();
-      if (base != null) {
-        final outDir = Directory(p.join(base, 'exports'));
-        if (!await outDir.exists()) await outDir.create(recursive: true);
-        final stamp = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
-            '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
-        final file = File(p.join(outDir.path, 'voiceaccept_$stamp.$ext'));
-        await file.writeAsString(content);
-        savedPath = file.path;
-      }
+      final stamp = ExportSaver.timestamp(now);
+      savedPath = await ExportSaver.saveText(content, fileName: 'voiceaccept_$stamp.$ext');
     } catch (_) {}
 
     if (!mounted) return;
+    final support = ref.read(platformSupportProvider);
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -682,16 +684,26 @@ class _DictationStudioScreenState extends ConsumerState<DictationStudioScreen> w
           ),
         ),
         actions: [
-          if (ext == 'srt' && savedPath != null)
+          if (savedPath != null && (support.supportsShareSheet ? ext == 'srt' : true))
             TextButton(
               onPressed: () async {
-                final ok = await ref.read(platformBridgeProvider).shareFile(
-                      savedPath!,
-                      mimeType: SrtExporter.mimeType,
-                    );
-                if (!ok && mounted) showAppSnack(context, 'اشتراک‌گذاری فایل در دسترس نبود', error: true);
+                final bridge = ref.read(platformBridgeProvider);
+                final ok = support.supportsShareSheet
+                    ? await bridge.shareFile(
+                        savedPath!,
+                        mimeType: SrtExporter.mimeType,
+                      )
+                    : await bridge.revealFile(savedPath!);
+                if (!ok && mounted) {
+                  showAppSnack(
+                      context,
+                      support.supportsShareSheet
+                          ? 'اشتراک‌گذاری فایل در دسترس نبود'
+                          : 'باز کردن پوشه ناموفق بود؛ مسیر ذخیره در کادر بالا آمده است',
+                      error: true);
+                }
               },
-              child: const Text('اشتراک‌گذاری فایل'),
+              child: Text(support.supportsShareSheet ? 'اشتراک‌گذاری فایل' : 'باز کردن پوشه'),
             ),
           TextButton(
             onPressed: () async {
@@ -709,8 +721,7 @@ class _DictationStudioScreenState extends ConsumerState<DictationStudioScreen> w
 
   Future<void> _pickAudioFile() async {
     if (ref.read(dictationProvider).batchRunning || ref.read(dictationProvider).isListening) return;
-    final bridge = ref.read(platformBridgeProvider);
-    final file = await bridge.pickFile(kind: 'audio');
+    final file = await pickFileForImport(context, ref, kind: 'audio');
     if (file == null || !mounted) return;
     await _transcribePickedFile(file);
   }

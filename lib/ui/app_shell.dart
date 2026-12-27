@@ -12,6 +12,7 @@ import 'onboarding_screen.dart';
 import 'providers.dart';
 import 'settings_screen.dart';
 import 'widgets/app_widgets.dart';
+import 'widgets/desktop_frame.dart';
 
 class VoiceAcceptApp extends ConsumerWidget {
   const VoiceAcceptApp({super.key});
@@ -92,10 +93,16 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: IndexedStack(index: _index, children: _screens),
+      backgroundColor: theme.scaffoldBackgroundColor,
+      // Desktop polish: content is centered and capped at 1080 px on wide
+      // windows; phones (narrower than the cap) keep their exact layout.
+      body: DesktopContentFrame(
+        child: SafeArea(
+          bottom: false,
+          child: IndexedStack(index: _index, children: _screens),
+        ),
       ),
       bottomNavigationBar: _FloatingPillDock(
         index: _index,
@@ -126,7 +133,10 @@ class _FloatingPillDock extends StatelessWidget {
     final bottomInset = MediaQuery.of(context).padding.bottom;
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 4, 16, 8 + bottomInset),
-      child: ClipRRect(
+      // Desktop polish: the glass dock stays a compact pill (≤ 640 px) on wide
+      // screens instead of stretching across 1920 px windows.
+      child: DesktopDockFrame(
+        child: ClipRRect(
         borderRadius: BorderRadius.circular(BentoRadius.nav),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
@@ -162,6 +172,7 @@ class _FloatingPillDock extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

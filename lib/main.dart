@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'storage/database.dart';
+import 'storage/database_bootstrap.dart';
 import 'storage/models.dart';
 import 'storage/repositories.dart';
 import 'ui/app_shell.dart';
@@ -9,6 +10,9 @@ import 'ui/providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Desktop (Linux/Windows/macOS): activate sqflite_common_ffi and create the
+  // OS app-data directory. Android keeps the native sqflite plugin untouched.
+  await prepareDatabaseForPlatform();
   final db = AppDatabase();
   final repo = SettingsRepository(db);
   AppSettings settings;

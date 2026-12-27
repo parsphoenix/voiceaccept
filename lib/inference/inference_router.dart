@@ -3,11 +3,14 @@ import 'dart:typed_data';
 import '../audio/adaptive_gain.dart';
 import '../core/app_exception.dart';
 import '../storage/models.dart';
+import '../system_integration/desktop_support.dart';
 import 'audio_cpp_engine.dart';
+import 'desktop_model_policy.dart';
 import 'gguf_probe.dart';
 import 'inference_engine.dart';
 import 'model_format_router.dart';
 import 'tiny_asr_engine.dart';
+import 'whisper_cli_engine.dart';
 import 'whisper_engine.dart';
 
 /// Routes an installed model to the bundled engine that can really run it:
@@ -15,10 +18,16 @@ import 'whisper_engine.dart';
 ///  - `.bin` / `.ggml` and Whisper-compatible `.gguf` → whisper.cpp
 ///  - `.tzf.gz` / `.tzf` / `.gz` → TinyASR native (Rust)
 ///  - TinyASR `.gguf` (name or GGUF header family `tinyasr`) → audio.cpp C API
+///
+/// On desktop (Linux/Windows/macOS) the JNI engines do not exist, so Whisper
+/// models are routed to the optional `whisper-cli` hook ([WhisperCliEngine]);
+/// TinyASR/audio.cpp models are rejected with a clear Persian explanation.
 class RoutedInferenceEngine implements InferenceEngine {
   final WhisperEngine _whisper;
   final TinyAsrEngine _tinyAsr;
   final AudioCppEngine _audioCpp;
+  final WhisperCliEngine _whisperCli;
+  final DesktopPlatformSupport support;
 
   InferenceEngine? _active;
   String? _modelId;
@@ -28,13 +37,18 @@ class RoutedInferenceEngine implements InferenceEngine {
     WhisperEngine? whisper,
     TinyAsrEngine? tinyAsr,
     AudioCppEngine? audioCpp,
+    WhisperCliEngine? whisperCli,
+    DesktopPlatformSupport? support,
   })  : _whisper = whisper ?? WhisperEngine(),
         _tinyAsr = tinyAsr ?? TinyAsrEngine(),
-        _audioCpp = audioCpp ?? AudioCppEngine();
+        _audioCpp = audioCpp ?? AudioCppEngine(),
+        _whisperCli = whisperCli ?? WhisperCliEngine(),
+        support = support ?? DesktopPlatformSupport.current();
 
   WhisperEngine get whisper => _whisper;
   TinyAsrEngine get tinyAsr => _tinyAsr;
   AudioCppEngine get audioCpp => _audioCpp;
+  WhisperCliEngine get whisperCli => _whisperCli;
 
   /// `tinyAsr` | `audioCpp` | `whisperCpp` for the loaded model.
   String? get loadedRuntime => _runtimeKey;
@@ -83,6 +97,19 @@ class RoutedInferenceEngine implements InferenceEngine {
   Future<void> load(InstalledModel model, {EngineConfig config = const EngineConfig()}) async {
     if (_active != null) await unload();
     final runtime = await resolveRuntimeFor(model);
+    if (support.isDesktop) {
+      if (runtime != ModelRuntime.whisperCpp) {
+        throw AppException(
+          DesktopModelPolicy.rejectionFa(model, support) ??
+              'این مدل روی نسخهٔ دسکتاپ قابل اجرا نیست؛ یک مدل Whisper انتخاب کنید.',
+        );
+      }
+      await _whisperCli.load(model, config: config);
+      _active = _whisperCli;
+      _modelId = model.id;
+      _runtimeKey = ModelRuntime.whisperCpp.name;
+      return;
+    }
     final InferenceEngine engine = switch (runtime) {
       ModelRuntime.tinyAsr => _tinyAsr,
       ModelRuntime.audioCpp => _audioCpp,
@@ -129,6 +156,14 @@ class RoutedInferenceEngine implements InferenceEngine {
 
   /// Native runtime details for the About screen.
   Future<String> fetchSystemInfo() async {
+    if (support.isDesktop) {
+      final tc = _whisperCli.toolchain;
+      return [
+        'موتور دسکتاپ: whisper.cpp CLI — ${tc.hasWhisperCli ? 'یافت شد (${tc.whisperBinary})' : 'پیدا نشد؛ whisper-cli/whisper را در PATH نصب کنید یا از مدل ابری استفاده کنید'}',
+        'ffmpeg: ${tc.hasFfmpeg ? 'فعال (رمزگشایی mp3/ogg و ضبط جایگزین)' : 'نصب نیست — فقط فایل WAV و ضبط زندهٔ محدود'}',
+        if (support.isLinux) 'arecord: ${tc.hasArecord ? 'فعال (ضبط زنده)' : 'نصب نیست (alsa-utils)'}',
+      ].join('\n');
+    }
     final whisperInfo = await _whisper.fetchSystemInfo();
     final parts = <String>[
       if (whisperInfo.isNotEmpty) whisperInfo,

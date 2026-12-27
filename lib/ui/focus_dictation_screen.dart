@@ -5,6 +5,7 @@ import '../core/formatting.dart';
 import 'providers.dart';
 import 'theme/bento_tokens.dart';
 import 'widgets/app_widgets.dart';
+import 'widgets/desktop_frame.dart';
 import 'widgets/waveform_view.dart';
 
 /// v1.8.0 — «حالت تمرکز» (Zen / Focus dictation view): a calm, minimal Bento
@@ -82,9 +83,15 @@ class _FocusDictationScreenState extends ConsumerState<FocusDictationScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 380;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(compact ? 12 : 16, 8, compact ? 12 : 16, 12),
-              child: Column(
+            final wide = constraints.maxWidth >= 900;
+            return Center(
+              child: ConstrainedBox(
+                key: const ValueKey('focus-content-frame'),
+                constraints: const BoxConstraints(maxWidth: DesktopContentFrame.focusMaxWidth),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      compact ? 12 : (wide ? 30 : 16), wide ? 20 : 8, compact ? 12 : (wide ? 30 : 16), 12),
+                  child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Minimal header: back + logo + title + slim status.
@@ -127,7 +134,8 @@ class _FocusDictationScreenState extends ConsumerState<FocusDictationScreen> {
                     flex: 6,
                     child: BentoCard(
                       key: const ValueKey('focus-transcription-box'),
-                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                      padding: EdgeInsets.fromLTRB(
+                          wide ? 28 : 18, wide ? 22 : 14, wide ? 28 : 18, wide ? 24 : 16),
                       radius: BentoRadius.cardLarge,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -208,7 +216,7 @@ class _FocusDictationScreenState extends ConsumerState<FocusDictationScreen> {
                                           ),
                                           textAlign: rtl ? TextAlign.right : TextAlign.left,
                                           style: TextStyle(
-                                            fontSize: compact ? 21 : 23.5,
+                                            fontSize: compact ? 21 : (wide ? 29 : 23.5),
                                             height: 1.95,
                                             fontWeight: FontWeight.w500,
                                             color: scheme.onSurface,
@@ -261,6 +269,8 @@ class _FocusDictationScreenState extends ConsumerState<FocusDictationScreen> {
                   // the top through the screen centre, calm empty area below).
                   const Expanded(flex: 4, child: SizedBox.shrink()),
                 ],
+              ),
+                ),
               ),
             );
           },

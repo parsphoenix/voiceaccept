@@ -9,8 +9,8 @@
 
 <p align="center">
   <a href="https://github.com/parsphoenix/voiceaccept/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/parsphoenix/voiceaccept?label=release&color=0EA5E9"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-1.8.0%2B12-22C55E">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%207%2B%20(minSdk%2024)-3DDC84">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.9.0%2B13-22C55E">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%207%2B%20%7C%20Linux%20%7C%20Windows-0EA5E9">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50.4-02569B?logo=flutter&logoColor=white">
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.14.4-0175C2?logo=dart&logoColor=white">
 </p>
@@ -82,12 +82,12 @@
 
 ## 📦 دانلود و نصب
 
-آخرین نسخه: **[v1.8.0 (build 12)](https://github.com/parsphoenix/voiceaccept/releases/tag/v1.8.0)**
+آخرین نسخهٔ منتشرشده (APK): **[v1.8.0 (build 12)](https://github.com/parsphoenix/voiceaccept/releases/tag/v1.8.0)** — سورس شاخهٔ `main` روی نسخهٔ **1.9.0 (build 13)** با تمرکز بر دسکتاپ (لینوکس و ویندوز) است.
 
 | فایل | پلتفرم | توضیح |
 |---|---|---|
 | [`VoiceAccept-v1.8.0-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v1.8.0/VoiceAccept-v1.8.0-release.apk) | Android (arm64-v8a + armeabi-v7a) | ۳۱٫۲ مگابایت · minSdk 24 · targetSdk 34 · compileSdk 36 |
-| بیلدهای Linux / Windows | دسکتاپ (آزمایشی) | ⏳ هنوز منتشر نشده — بیلد دسکتاپ فعلاً فقط با اجرای دستی دستورهای زیر قابل ساخت است |
+| سورس دسکتاپ (Linux / Windows) | دسکتاپ | ✅ در سورس 1.9.0 پیاده‌سازی شده (پایگاه‌دادهٔ واقعی، رونویسی ابری/فایل، خروجی‌ها، رابط واکنش‌گرا)؛ بیلد بومی باید روی سیستم با GTK یا Visual Studio ساخته شود — ⏳ فایل اجرایی از پیش ساخته‌شده هنوز منتشر نشده است |
 
 **SHA-256 فایل APK نسخهٔ 1.8.0:**
 
@@ -97,7 +97,18 @@
 
 **نصب:** فایل APK را روی گوشی اندروید ۷ به بالا باز کنید و اجازهٔ نصب از منابع ناشناس را بدهید. این APK با کلید **debug** قالب Flutter امضا شده و مناسب نصب مستقیم (sideload) است؛ برای انتشار در Google Play باید با کلید release خودتان امضا شود.
 
-> 🖥️ **دسکتاپ (آزمایشی):** بیلدهای Linux و Windows هنوز در صفحهٔ ریلیز قرار نگرفته‌اند و فقط برای اعتبارسنجی کامپایل و ارزیابی رابط کاربری قابل ساخت‌اند. هستهٔ اصلی محصول — کیبورد IME، حباب شناور، ضبط صدا و موتورهای بومی — پیاده‌سازی اندرویدی دارد و در دسکتاپ فعال نیست.
+> 🖥️ **دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0:** پایگاه‌دادهٔ SQLite واقعی، رونویسی ابری و رونویسی فایل (WAV و با ffmpeg: mp3/ogg/opus/m4a/flac)، رونویسی آفلاین با `whisper-cli`، ضبط زنده با `arecord`/`ffmpeg`، خروجی TXT/MD/SRT/DOCX/PDF در `Downloads/VoiceAccept` و رابط واکنش‌گرا اکنون روی دسکتاپ کار می‌کنند. کیبورد IME، حباب شناور، کاشی Quick Settings، سرویس Accessibility و موتورهای JNI اندروید همچنان **فقط اندروید** هستند و در دسکتاپ به‌صورت برچسب «فقط اندروید» نمایش داده می‌شوند — جزئیات کامل و صادقانه در بخش «🖥️ دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0» آمده است.
+
+## 🆕 تغییرات برجستهٔ نسخهٔ 1.9.0 (تمرکز روی دسکتاپ)
+
+- **پایگاه‌دادهٔ واقعی روی دسکتاپ:** `sqflite_common_ffi` (SQLite باندل‌شده) روی لینوکس/ویندوز/مک فعال می‌شود و فایل `voiceaccept.db` را در پوشهٔ دادهٔ استاندارد سیستم می‌سازد؛ تاریخچه، پوشه‌ها، نشانک‌ها، دیکشنری، میان‌برها، تنظیمات، پیش‌نویس و مهاجرت اسکیما v1→v5 با تست واقعی SQLite تأیید شده‌اند. روی اندروید همان افزونهٔ بومی `sqflite` دست‌نخورده می‌ماند.
+- **بدون خطای `MissingPluginException`:** کلاس `DesktopPlatformSupport` قابلیت‌های هر پلتفرم را مشخص می‌کند؛ روی دسکتاپ هیچ کانال اندرویدی صدا زده نمی‌شود و همهٔ متدهای `PlatformBridge` پاسخ تایپ‌شدهٔ امن برمی‌گردانند.
+- **کنترل‌های فقط‌اندرویدی با برچسب شفاف:** کیبورد IME، حباب شناور، کاشی Quick Settings و سرویس Accessibility در دسکتاپ با کارت/برچسب «فقط اندروید» و متن فارسی روان جایگزین شده‌اند (بدون کلید بی‌اثر).
+- **اقدامات تقویم روی دسکتاپ:** به‌جای Intent اندروید، متن ساخت‌یافتهٔ رویداد (عنوان، نوع، تاریخ، ساعت) در کلیپ‌بورد کپی می‌شود.
+- **خروجی‌ها و پشتیبان روی دسکتاپ:** در `Downloads/VoiceAccept` (یا `Documents/VoiceAccept`) ذخیره می‌شوند، مسیر دقیق در دیالوگ نمایش داده می‌شود و دکمهٔ «باز کردن پوشه» فایل را در مدیر فایل سیستم نشان می‌دهد.
+- **کلیدهای API ابری روی دسکتاپ:** در فایل محلی `cloud_keys.json` داخل پوشهٔ دادهٔ برنامه با دسترسی محدود `chmod 600` (لینوکس/مک) ذخیره می‌شوند و در تنظیمات/مرکز مدل توضیح صادقانه آمده که Android Keystore فقط روی اندروید است.
+- **صدا و رونویسی دسکتاپ:** رونویسی فایل WAV با کدک داخلی و mp3/ogg/opus/m4a/flac با `ffmpeg`؛ قلاب آفلاین `whisper-cli`/`whisper` (whisper.cpp) برای مدل‌های Whisper؛ ضبط زندهٔ میکروفن با `arecord` یا `ffmpeg` — هیچ کتابخانهٔ بومی جدیدی به APK اندروید اضافه نشده است.
+- **رابط واکنش‌گرا:** محتوای وسط‌چین با حداکثر ۱۰۸۰ پیکسل، داک شیشه‌ای جمع‌وجور (حداکثر ۶۴۰ پیکسل)، حالت تمرکز جادار (حداکثر ۹۴۰ پیکسل) و عنوان پنجرهٔ «VoiceAccept» در لینوکس/ویندوز.
 
 ## 🆕 تغییرات برجستهٔ نسخهٔ 1.8.0
 
@@ -111,19 +122,53 @@
 
 شرح کامل فارسی و انگلیسی نسخه‌ها در [صفحهٔ Releases](https://github.com/parsphoenix/voiceaccept/releases) آمده است.
 
+## 🖥️ دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0
+
+<div dir="rtl">
+
+### ✅ چه چیزهایی روی دسکتاپ واقعاً کار می‌کنند
+
+| قابلیت | وضعیت در دسکتاپ | پیش‌نیاز |
+|---|---|---|
+| پایگاه‌دادهٔ SQLite (تاریخچه، پوشه‌ها، نشانک‌ها، دیکشنری، میان‌برها، تنظیمات، پیش‌نویس، مهاجرت v1→v5) | ✅ واقعی با `sqflite_common_ffi` | ندارد — SQLite از طریق هوک native assets لینوکس/ویندوز باندل می‌شود |
+| رونویسی ابری (OpenAI / Groq / Deepgram / Gemini / سفارشی) | ✅ | کلید API در مرکز مدل → آنلاین + اینترنت |
+| رونویسی فایل WAV | ✅ کدک داخلی Dart | ندارد |
+| رونویسی فایل mp3 / ogg / opus / m4a / flac | ✅ | `ffmpeg` روی PATH |
+| رونویسی آفلاین Whisper (‎.bin / ‎.ggml / ‎.gguf) | ✅ از طریق CLI | `whisper-cli` (یا `whisper`) از whisper.cpp روی PATH + یک مدل Whisper |
+| ضبط زندهٔ میکروفن روی لینوکس | ✅ | `arecord` (بستهٔ `alsa-utils`) یا `ffmpeg` با PulseAudio/PipeWire |
+| ضبط زندهٔ میکروفن روی ویندوز | ✅ | `ffmpeg` (dshow؛ نام دستگاه ورودی صوتی خودکار پیدا می‌شود) |
+| خروجی TXT / MD / SRT / DOCX / PDF و پشتیبان `.vab` | ✅ در `Downloads/VoiceAccept` (یا `Documents/VoiceAccept`) + نمایش مسیر و دکمهٔ «باز کردن پوشه» | ندارد |
+| «افزودن به تقویم» برای کارها و قرارها | ✅ متن ساخت‌یافتهٔ رویداد در کلیپ‌بورد کپی می‌شود | ندارد |
+| ذخیرهٔ کلید API ابری | ✅ فایل محلی `cloud_keys.json` در پوشهٔ دادهٔ برنامه با `chmod 600` (لینوکس/مک) | ندارد |
+| رابط واکنش‌گرا (وسط‌چین ≤ ۱۰۸۰ px، داک ≤ ۶۴۰ px، حالت تمرکز ≤ ۹۴۰ px) | ✅ | ندارد |
+
+**پوشه‌های دادهٔ دسکتاپ:** لینوکس `‎$XDG_DATA_HOME/VoiceAccept` (پیش‌فرض `~/.local/share/VoiceAccept`)، ویندوز `%APPDATA%\VoiceAccept`، مک `~/Library/Application Support/VoiceAccept` (خودکار ساخته می‌شوند). خروجی‌ها در `~/Downloads/VoiceAccept` (یا `~/Documents/VoiceAccept`) ذخیره می‌شوند.
+
+### ⚠️ چه چیزهایی همچنان فقط اندروید هستند (صادقانه)
+
+- **کیبورد صوتی IME (FlorisBoard)، حباب شناور روی صفحه، کاشی Quick Settings و سرویس Accessibility:** در دسکتاپ وجود ندارند؛ به‌جای کلید بی‌اثر، کارت/برچسب «فقط اندروید» با متن فارسی نمایش داده می‌شود (از راه‌اندازی اندروید هم صرف‌نظر می‌شود).
+- **موتورهای بومی اندروید (`libvoicewhisper.so`، TinyASR native، `libaudiocpp.so`) و پک‌های ‎.tzf.gz / TinyASR GGUF:** فقط روی اندروید بسته‌بندی شده‌اند. در دسکتاپ مدل‌های TinyASR با پیام روشن رد می‌شوند؛ فقط مدل‌های Whisper از طریق `whisper-cli` اجرا می‌شوند.
+- **پخش صوتی ضبط‌های قدیمی در تاریخچه (کارائوکه / MediaPlayer):** فعلاً فقط اندروید است؛ در دسکتاپ دکمه‌های پخش بی‌اثرند.
+- **انتخاب فایل بومی (sys dialog) در دسکتاپ:** برای جلوگیری از وابستگی GTK/plugin، دیالوگ داخلی «مسیر فایل» نمایش داده می‌شود (مسیر کامل یا `~/…`؛ از مدیر فایل کپی کنید). این روش برای فایل صوتی، مدل، واژه‌نامه و پشتیبان استفاده می‌شود.
+- **Share sheet سیستمی، Intent تقویم و Android Keystore:** فقط اندروید؛ جایگزین‌های دسکتاپ در جدول بالا آمده است.
+- **بیلد بومی دسکتاپ در CI:** در این مخزن فقط کامپایل Dart (`flutter build bundle --target-platform=linux-x64` و `android-arm64`)، تحلیل استاتیک، ۳۸۰+ تست (شامل تست واقعی SQLite و تست ویجت ۱۴۴۰×۹۰۰ در تم روشن/تیره) و بررسی پیکربندی Gradle اندروید اجرا شده است. ساخت فایل اجرایی Linux/Windows نیاز به GTK 3 + CMake یا Visual Studio 2022 دارد و باید روی سیستم خودتان انجام شود.
+
+</div>
+
 ## 🏗️ معماری در یک نگاه
 
 ```text
 lib/
   audio/            ضبط PCM ۱۶kHz، VAD انرژی‌محور، بافر حلقه‌ای، کدک WAV
-  inference/        Whisper (JNI/whisper.cpp)، TinyASR بومی، audio.cpp، مسیریابی مدل،
+  inference/        Whisper (JNI/whisper.cpp)، TinyASR بومی، audio.cpp، قلاب whisper-cli دسکتاپ، مسیریابی مدل،
                     هم‌ترازی استریم افزایشی، رونویسی فایل چانک‌بندی‌شده
   hf_hub/           دانلود مدل از Hugging Face (صف، پیشرفت هر فایل، پروکسی، پک‌های منتخب)
   post_processing/  نرمال‌سازی فارسی، دیکشنری خودآموز، اصطلاحات، دستورهای صوتی، خروجی‌ها
-  storage/          SQLite (schema v5): تاریخچه، پوشه‌ها، نشانک‌ها، مدل‌ها، واژه‌نامه، ژورنال
-  cloud/            ارائه‌دهنده‌های ابری + رمزنگاری کلید در Android Keystore
-  editor/           سند غنی + خروجی DOCX (OOXML) و PDF فارسی
-  system_integration/ پل بومی: میکروفن، overlay، IME، کاشی Quick Settings، اشتراک فایل
+  storage/          SQLite (schema v5) با sqflite روی اندروید و sqflite_common_ffi روی دسکتاپ: تاریخچه، پوشه‌ها، نشانک‌ها، مدل‌ها، واژه‌نامه، ژورنال
+  cloud/            ارائه‌دهنده‌های ابری + رمزنگاری کلید در Android Keystore / فایل محلی 600 در دسکتاپ
+  editor/           سند غنی + خروجی DOCX (OOXML) و PDF فارسی + ExportSaver (Downloads/VoiceAccept در دسکتاپ)
+  system_integration/ پل بومی: میکروفن، overlay، IME، کاشی Quick Settings، اشتراک فایل +
+                    DesktopPlatformSupport، AppPaths، DesktopToolchain، DesktopAudioDecoder
   ui/               تم Bento Glass (روشن/تیره)، استودیو، حالت تمرکز، تاریخچه، مدل‌ها، تنظیمات
 android/app/src/main/
   cpp/              whisper.cpp v1.9.6 + JNI سه موتور (whisper / TinyASR / audio.cpp)
@@ -150,21 +195,27 @@ flutter build apk --release --target-platform android-arm64,android-arm
 
 > اسکریپت `./build-apk.sh` در این مخزن نسخهٔ قابل‌بازتولید بیلد محیط توسعه (همراه با بررسی امضا، zipalign و هم‌ترازی ۱۶KB کتابخانه‌های بومی) است؛ مسیرهای داخل آن مخصوص محیط ساخت اصلی است و برای دستگاه خودتان باید مسیرها را تنظیم کنید.
 
-### Linux / Windows (آزمایشی)
+### Linux / Windows (دسکتاپ)
 
-> ⏳ **وضعیت:** بیلد خودکار GitHub Actions برای دسکتاپ هنوز به این مخزن اضافه نشده است؛ تا آن زمان بیلدهای Linux/Windows فقط با اجرای دستی دستورهای زیر ساخته می‌شوند و در صفحهٔ ریلیز موجود نیستند.
+> ✅ **وضعیت نسخهٔ 1.9.0:** کد دسکتاپ (پایگاه‌دادهٔ واقعی، رونویسی ابری/فایل/CLI، خروجی‌ها، رابط واکنش‌گرا) پیاده‌سازی و با تست‌های واقعی SQLite و ویجت ۱۴۴۰×۹۰۰ تأیید شده است. بیلد بومی با ابزارهای سیستم اجرا می‌شود و فایل اجرایی از پیش ساخته‌شده هنوز در صفحهٔ ریلیز نیست.
 
 ```bash
-# Linux
+# Linux (به GTK 3 dev، CMake، Ninja و clang نیاز دارد)
 flutter config --enable-linux-desktop && flutter pub get && flutter build linux --release
 # خروجی: build/linux/x64/release/bundle/
 
-# Windows (PowerShell)
+# Windows (Visual Studio 2022 با workload دسکتاپ C++)
 flutter config --enable-windows-desktop ; flutter pub get ; flutter build windows --release
 # خروجی: build\windows\x64\runner\Release\
 ```
 
-> ⚠️ بیلد دسکتاپ فقط برای اعتبارسنجی کامپایل و نمایش رابط کاربری است؛ امکاناتی که به پل اندرویدی وابسته‌اند (میکروفن بومی، موتورهای JNI، IME و حباب شناور) در لینوکس/ویندوز فعال نمی‌شوند.
+**ابزارهای اختیاری پیشنهادی روی PATH:**
+
+- `ffmpeg` — رمزگشایی mp3/ogg/opus/m4a/flac برای رونویسی فایل و ضبط جایگزین میکروفن (لینوکس: `apt install ffmpeg` · ویندوز: `winget install ffmpeg`)
+- `arecord` — ضبط زندهٔ ساده در لینوکس (`apt install alsa-utils`)
+- `whisper-cli` از [whisper.cpp](https://github.com/ggml-org/whisper.cpp) — رونویسی آفلاین دسکتاپ با مدل‌های Whisper (`.bin`/`.ggml`/`.gguf`)
+
+> ⚠️ بدون این ابزارها هم برنامه اجرا می‌شود: پایگاه‌داده، رونویسی ابری، رونویسی فایل WAV و خروجی‌ها کار می‌کنند و در رابط کاربری صادقانه توضیح داده می‌شود چه چیزی نصب نیست. امکانات فقط‌اندرویدی (کیبورد IME، حباب شناور، کاشی Quick Settings، موتورهای JNI و پخش صوتی تاریخچه) در دسکتاپ با برچسب «فقط اندروید» نمایش داده می‌شوند.
 
 ## 📜 مجوزها و اعتبارها
 

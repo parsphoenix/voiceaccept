@@ -1,14 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 
 import '../core/formatting.dart';
 import '../editor/document_exporter.dart';
+import '../editor/export_saver.dart';
 import '../storage/history_search.dart';
 import '../storage/models.dart';
 import 'append_recording_screen.dart';
@@ -139,15 +137,9 @@ class _HistorySnippetsScreenState extends ConsumerState<HistorySnippetsScreen> {
     final content = sb.toString().trim();
     String? savedPath;
     try {
-      final base = await ref.read(platformBridgeProvider).getAppDocumentsDir();
-      if (base != null) {
-        final dir = Directory(p.join(base, 'exports'));
-        if (!await dir.exists()) await dir.create(recursive: true);
-        final f = File(p.join(dir.path,
-            'voiceaccept_history_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}.txt'));
-        await f.writeAsString(content);
-        savedPath = f.path;
-      }
+      final stamp =
+          '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+      savedPath = await ExportSaver.saveText(content, fileName: 'voiceaccept_history_$stamp.txt');
     } catch (_) {}
     if (!mounted) return;
     await showDialog<void>(
@@ -923,7 +915,10 @@ class _HistoryCard extends ConsumerWidget {
                       icon: 'share',
                       tooltip: 'اشتراک',
                       onPressed: () async {
-                        final ok = await ref.read(platformBridgeProvider).shareText(record.text);
+                        final support = ref.read(platformSupportProvider);
+                        final ok = support.supportsShareSheet
+                            ? await ref.read(platformBridgeProvider).shareText(record.text)
+                            : false;
                         if (!ok) await Clipboard.setData(ClipboardData(text: record.text));
                       },
                     ),
@@ -1262,22 +1257,14 @@ class _HistoryCard extends ConsumerWidget {
     }
     String? savedPath;
     try {
-      final base = await ref.read(platformBridgeProvider).getAppDocumentsDir();
-      if (base != null) {
-        final dir = Directory(p.join(base, 'exports'));
-        if (!await dir.exists()) await dir.create(recursive: true);
-        final f = File(p.join(dir.path, SrtExporter.fileName(title: record.title)));
-        var target = f;
-        if (await target.exists()) {
-          target = File(p.join(
-              dir.path,
-              '${SrtExporter.fileName(title: record.title).replaceAll('.srt', '')}_${DateTime.now().millisecondsSinceEpoch % 100000}.srt'));
-        }
-        await target.writeAsString(built.content, encoding: utf8);
-        savedPath = target.path;
-      }
+      savedPath = await ExportSaver.saveText(
+        built.content,
+        fileName: SrtExporter.fileName(title: record.title),
+        avoidOverwrite: true,
+      );
     } catch (_) {}
     if (!context.mounted) return;
+    final support = ref.read(platformSupportProvider);
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1311,10 +1298,20 @@ class _HistoryCard extends ConsumerWidget {
           if (savedPath != null)
             TextButton(
               onPressed: () async {
-                final ok = await ref.read(platformBridgeProvider).shareFile(savedPath!, mimeType: SrtExporter.mimeType);
-                if (!ok && context.mounted) showAppSnack(context, 'اشتراک‌گذاری فایل در دسترس نبود', error: true);
+                final bridge = ref.read(platformBridgeProvider);
+                final ok = support.supportsShareSheet
+                    ? await bridge.shareFile(savedPath!, mimeType: SrtExporter.mimeType)
+                    : await bridge.revealFile(savedPath!);
+                if (!ok && context.mounted) {
+                  showAppSnack(
+                      context,
+                      support.supportsShareSheet
+                          ? 'اشتراک‌گذاری فایل در دسترس نبود'
+                          : 'باز کردن پوشه ناموفق بود؛ مسیر ذخیره در کادر بالا آمده است',
+                      error: true);
+                }
               },
-              child: const Text('اشتراک‌گذاری فایل'),
+              child: Text(support.supportsShareSheet ? 'اشتراک‌گذاری فایل' : 'باز کردن پوشه'),
             ),
           FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
         ],

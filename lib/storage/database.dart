@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../system_integration/app_paths.dart';
+import '../system_integration/desktop_support.dart';
+
 /// Local SQLite database (sqflite) holding history, installed models registry,
 /// custom dictionary, voice snippets and settings.
 class AppDatabase {
@@ -79,8 +82,20 @@ class AppDatabase {
     return opened;
   }
 
+  /// Resolves the database file path for the current platform:
+  /// - desktop (Linux/Windows/macOS): OS app-data directory
+  ///   (`AppPaths.appDataDir()/voiceaccept.db`, created on demand)
+  /// - Android/iOS: the classic sqflite databases directory.
+  Future<String> resolvedPath() async {
+    if (overridePath != null) return overridePath!;
+    if (DesktopPlatformSupport.current().isDesktop) {
+      return AppPaths.databasePath();
+    }
+    return p.join(await getDatabasesPath(), _fileName);
+  }
+
   Future<Database> _open() async {
-    final path = overridePath ?? p.join(await getDatabasesPath(), _fileName);
+    final path = await resolvedPath();
     return openDatabase(
       path,
       version: _version,

@@ -1,7 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
+
+import '../audio/desktop_audio_decoder.dart';
+import 'app_paths.dart';
+import 'desktop_support.dart';
+import 'desktop_tools.dart';
 
 /// Device / permission snapshot used by the Setup wizard.
 class DeviceStatus {
@@ -62,6 +68,26 @@ class DeviceStatus {
     defaultIme: '',
   );
 
+  /// Capability-honest snapshot for a desktop host: no Android permissions,
+  /// no IME/overlay/battery-optimisation concept; microphone access is handled
+  /// by the OS audio server, and the core count drives whisper.cpp threading.
+  factory DeviceStatus.desktop({required String osName, required int cores}) => DeviceStatus(
+        microphoneGranted: true,
+        notificationsGranted: true,
+        overlayGranted: false,
+        overlayRunning: false,
+        imeEnabled: false,
+        imeSelected: false,
+        batteryOptimizationIgnored: true,
+        availableRamMb: 0,
+        totalRamMb: 0,
+        deviceModel: '$osName desktop',
+        abi: '',
+        cores: cores,
+        sdkInt: 0,
+        defaultIme: '',
+      );
+
   factory DeviceStatus.fromMap(Map<Object?, Object?> map) {
     bool b(String k) => map[k] == true;
     int i(String k) => (map[k] as num?)?.toInt() ?? 0;
@@ -111,14 +137,44 @@ class DecodedAudioFile {
   });
 }
 
-/// Bridge to the Android host (permissions, settings deep links, file picker,
-/// audio decoding, overlay service, IME sync).
+/// Bridge to the host platform.
+///
+/// Android uses the Kotlin `SystemBridge` MethodChannel (permissions, settings
+/// deep links, file picker, audio decoding, overlay service, IME sync).
+///
+/// On Linux / Windows / macOS (`DesktopPlatformSupport.isDesktop`) **no
+/// platform channel is ever invoked**: every method returns a clean typed
+/// fallback (desktop app-data directory, pure-Dart / ffmpeg WAV decoding,
+/// file-manager reveal, desktop DeviceStatus) so a `MissingPluginException` can
+/// never escape to the UI.
 class PlatformBridge {
   static const MethodChannel _channel = MethodChannel('com.parsgrand.voiceaccept/system');
 
-  bool get isAndroid => true;
+  final DesktopPlatformSupport? supportOverride;
+  final DesktopToolchain? toolchainOverride;
+
+  PlatformBridge({this.supportOverride, this.toolchainOverride});
+
+  DesktopPlatformSupport get support => supportOverride ?? DesktopPlatformSupport.current();
+
+  DesktopToolchain? _toolchain;
+  DesktopToolchain get toolchain => _toolchain ??= (toolchainOverride ?? DesktopToolchain.detect());
+
+  bool get isAndroid => support.isAndroid;
 
   Future<DeviceStatus> getStatus() async {
+    if (!isAndroid) {
+      return DeviceStatus.desktop(
+        osName: Platform.operatingSystem == 'linux'
+            ? 'Linux'
+            : Platform.operatingSystem == 'windows'
+                ? 'Windows'
+                : Platform.operatingSystem == 'macos'
+                    ? 'macOS'
+                    : Platform.operatingSystem,
+        cores: Platform.numberOfProcessors,
+      );
+    }
     try {
       final map = await _channel.invokeMethod<Map>('getStatus');
       if (map == null) return DeviceStatus.unknown;
@@ -131,6 +187,11 @@ class PlatformBridge {
   }
 
   Future<bool> requestPermission(String name) async {
+    if (!isAndroid) {
+      // Desktop: the OS audio server grants capture implicitly (or the CLI
+      // recorder fails with a clear message); Android-only permissions are moot.
+      return name == 'microphone';
+    }
     try {
       return await _channel.invokeMethod<bool>('requestPermission', {'name': name}) ?? false;
     } on MissingPluginException {
@@ -141,6 +202,7 @@ class PlatformBridge {
   }
 
   Future<bool> openSettings(String target) async {
+    if (!isAndroid) return false;
     try {
       return await _channel.invokeMethod<bool>('openSettings', {'target': target}) ?? false;
     } on MissingPluginException {
@@ -151,6 +213,7 @@ class PlatformBridge {
   }
 
   Future<PickedFile?> pickFile({String kind = 'audio'}) async {
+    if (!isAndroid) return null; // desktop uses the in-app path picker dialog
     try {
       final map = await _channel.invokeMethod<Map>('pickFile', {'kind': kind});
       if (map == null) return null;
@@ -166,6 +229,7 @@ class PlatformBridge {
   }
 
   Future<bool> shareText(String text) async {
+    if (!isAndroid) return false; // UI falls back to clipboard + snack
     try {
       return await _channel.invokeMethod<bool>('shareText', {'text': text}) ?? false;
     } on MissingPluginException {
@@ -173,8 +237,10 @@ class PlatformBridge {
     }
   }
 
-  /// Shares an exported file (.docx/.pdf) through the Android share sheet.
+  /// Shares an exported file (.docx/.pdf/.srt) through the Android share sheet.
+  /// On desktop it reveals the file in the OS file manager instead.
   Future<bool> shareFile(String path, {String? mimeType}) async {
+    if (!isAndroid) return revealFile(path);
     try {
       return await _channel.invokeMethod<bool>('shareFile', {
             'path': path,
@@ -188,7 +254,34 @@ class PlatformBridge {
     }
   }
 
+  /// Opens the folder containing [path] in the OS file manager (desktop only).
+  Future<bool> revealFile(String path) async {
+    if (!isAndroid) {
+      try {
+        if (Platform.isWindows) {
+          await Process.start('explorer.exe', ['/select,', path]);
+          return true;
+        }
+        if (Platform.isMacOS) {
+          await Process.start('open', ['-R', path]);
+          return true;
+        }
+        if (Platform.isLinux) {
+          final file = File(path);
+          final target = await file.exists() ? file.parent.path : path;
+          await Process.start('xdg-open', [target]);
+          return true;
+        }
+      } catch (_) {
+        return false;
+      }
+      return false;
+    }
+    return false;
+  }
+
   Future<bool> startOverlay() async {
+    if (!isAndroid) return false;
     try {
       return await _channel.invokeMethod<bool>('startOverlay') ?? false;
     } on MissingPluginException {
@@ -197,6 +290,7 @@ class PlatformBridge {
   }
 
   Future<bool> stopOverlay() async {
+    if (!isAndroid) return false;
     try {
       return await _channel.invokeMethod<bool>('stopOverlay') ?? false;
     } on MissingPluginException {
@@ -207,6 +301,7 @@ class PlatformBridge {
   /// Persists the active model / language / prompt for the IME, overlay bubble
   /// and Quick Settings tile (same app process, SharedPreferences).
   Future<void> syncDictationConfig(Map<String, Object?> config) async {
+    if (!isAndroid) return;
     try {
       await _channel.invokeMethod('syncConfig', config);
     } on MissingPluginException {
@@ -215,8 +310,9 @@ class PlatformBridge {
   }
 
   /// Plays a saved audio file with the native MediaPlayer; returns duration ms
-  /// (or -1 when playback could not start).
+  /// (or -1 when playback could not start). Android-only; desktop returns -1.
   Future<int> playAudio(String path) async {
+    if (!isAndroid) return -1;
     try {
       return await _channel.invokeMethod<int>('audioPlay', {'path': path}) ?? -1;
     } on MissingPluginException {
@@ -228,6 +324,7 @@ class PlatformBridge {
 
   /// Seeks the current playback position (milliseconds) — waveform scrubbing.
   Future<int> seekAudio(int positionMs) async {
+    if (!isAndroid) return -1;
     try {
       return await _channel.invokeMethod<int>('audioSeek', {'positionMs': positionMs}) ?? -1;
     } on MissingPluginException {
@@ -239,6 +336,7 @@ class PlatformBridge {
 
   /// Current native playback position in milliseconds (-1 when stopped).
   Future<int> audioPosition() async {
+    if (!isAndroid) return -1;
     try {
       return await _channel.invokeMethod<int>('audioPosition') ?? -1;
     } on MissingPluginException {
@@ -249,6 +347,7 @@ class PlatformBridge {
   }
 
   Future<void> stopAudio() async {
+    if (!isAndroid) return;
     try {
       await _channel.invokeMethod('audioStop');
     } on MissingPluginException {
@@ -256,9 +355,19 @@ class PlatformBridge {
     } catch (_) {}
   }
 
-  /// App-specific documents directory (external files dir on Android) used
-  /// for downloaded models and exported transcripts.
+  /// App-specific data directory used for downloaded models, saved audio,
+  /// drafts, the session journal and logs.
+  /// - Android: external files dir (host channel).
+  /// - Desktop: `AppPaths.appDataDir()` (e.g. `~/.local/share/VoiceAccept`).
   Future<String?> getAppDocumentsDir() async {
+    if (!isAndroid) {
+      try {
+        final dir = await AppPaths.appDataDir();
+        return dir.path;
+      } catch (_) {
+        return null;
+      }
+    }
     try {
       return await _channel.invokeMethod<String>('getAppDocumentsDir');
     } on MissingPluginException {
@@ -269,6 +378,26 @@ class PlatformBridge {
   }
 
   Future<DecodedAudioFile?> decodeAudioFile(PickedFile file) async {
+    if (!isAndroid) {
+      try {
+        final decoded = await DesktopAudioDecoder.decodeFile(
+          file.path,
+          name: file.name,
+          toolchain: toolchain,
+        );
+        return DecodedAudioFile(
+          samples: decoded.samples,
+          sampleRate: decoded.sampleRate,
+          durationMs: decoded.durationMs,
+          name: decoded.name,
+        );
+      } on DesktopAudioDecodeException catch (e) {
+        final msg = e.detail == null || e.detail!.isEmpty ? e.message : '${e.message} — ${e.detail}';
+        throw Exception(msg);
+      } catch (e) {
+        throw Exception('رمزگشایی فایل صوتی روی دسکتاپ ناموفق بود: $e');
+      }
+    }
     try {
       final map = await _channel.invokeMethod<Map>('decodeAudioFile', {'path': file.path});
       if (map == null) return null;
@@ -291,6 +420,7 @@ class PlatformBridge {
   /// v1.6.0 «Share-to-VoiceAccept»: returns the audio file shared into the app
   /// (copied to the cache dir by MainActivity), or null when there is none.
   Future<PickedFile?> getSharedAudio() async {
+    if (!isAndroid) return null;
     try {
       final map = await _channel.invokeMethod<Map>('getSharedAudio');
       if (map == null) return null;
@@ -310,7 +440,9 @@ class PlatformBridge {
   }
 
   /// v1.6.0 «افزودن به تقویم»: opens the calendar insert screen
-  /// (ACTION_INSERT) — no calendar permission needed.
+  /// (ACTION_INSERT) — no calendar permission needed. Android-only; on desktop
+  /// the UI copies a structured event text to the clipboard instead (see
+  /// `CalendarEventText`), so this returns false without touching a channel.
   Future<bool> addCalendarEvent({
     required String title,
     String notes = '',
@@ -318,6 +450,7 @@ class PlatformBridge {
     int? endMs,
     bool allDay = false,
   }) async {
+    if (!isAndroid) return false;
     try {
       return await _channel.invokeMethod<bool>('addCalendarEvent', {
             'title': title,

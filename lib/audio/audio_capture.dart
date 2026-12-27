@@ -1,9 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
-/// Payload emitted by the native AudioRecord thread.
+import '../system_integration/desktop_support.dart';
+import '../system_integration/desktop_tools.dart';
+import 'desktop_mic_recorder.dart';
+
+/// Payload emitted by the native AudioRecord thread (or the desktop CLI
+/// recorder fallback).
 class AudioCapturePacket {
   final Float32List samples;
   final double rms;
@@ -19,18 +25,53 @@ class AudioCaptureException implements Exception {
   String toString() => message;
 }
 
-/// 16 kHz mono Float32 live microphone capture bridged to Android AudioRecord
-/// through MethodChannel + EventChannel.
+/// 16 kHz mono Float32 live microphone capture.
+///
+/// - Android: bridged to `AudioRecord` through MethodChannel + EventChannel.
+/// - Desktop (Linux/Windows/macOS): an external CLI recorder
+///   (`arecord` / `ffmpeg`) is piped into 50 ms packets — no native plugin is
+///   bundled, so desktop builds never depend on extra C++ audio libraries.
+///   When no recorder is installed a clean [AudioCaptureException] explains
+///   what to install (or to use File mode / Cloud STT).
 class AudioCaptureService {
   static const MethodChannel _method = MethodChannel('com.parsgrand.voiceaccept/audio');
   static const EventChannel _events = EventChannel('com.parsgrand.voiceaccept/audio_events');
 
+  final DesktopPlatformSupport? supportOverride;
+  final DesktopToolchain? toolchainOverride;
+  final Future<Process> Function(String executable, List<String> arguments)? processLauncher;
+  final String? windowsDeviceOverride;
+
+  AudioCaptureService({
+    this.supportOverride,
+    this.toolchainOverride,
+    this.processLauncher,
+    this.windowsDeviceOverride,
+  });
+
+  DesktopPlatformSupport get _support => supportOverride ?? DesktopPlatformSupport.current();
+
   Stream<AudioCapturePacket>? _packetStream;
+  DesktopMicRecorder? _desktop;
+  StreamSubscription<AudioCapturePacket>? _desktopSub;
   bool _running = false;
 
   bool get isRunning => _running;
 
+  DesktopMicRecorder? get _desktopRecorder {
+    if (!_support.isDesktop) return null;
+    return _desktop ??= DesktopMicRecorder(
+      support: _support,
+      toolchain: toolchainOverride,
+      processLauncher: processLauncher,
+      windowsDeviceOverride: windowsDeviceOverride,
+    );
+  }
+
   Stream<AudioCapturePacket> get packets {
+    if (_support.isDesktop) {
+      return _desktopRecorder!.packets;
+    }
     _packetStream ??= _events.receiveBroadcastStream().map((event) {
       final map = (event as Map).cast<Object?, Object?>();
       final type = map['type'] as String?;
@@ -46,6 +87,7 @@ class AudioCaptureService {
   }
 
   Future<bool> hasPermission() async {
+    if (_support.isDesktop) return true; // handled by the OS / audio server
     try {
       return await _method.invokeMethod<bool>('hasPermission') ?? false;
     } on MissingPluginException {
@@ -54,6 +96,7 @@ class AudioCaptureService {
   }
 
   Future<bool> requestPermission() async {
+    if (_support.isDesktop) return true;
     try {
       return await _method.invokeMethod<bool>('requestPermission') ?? false;
     } on MissingPluginException {
@@ -62,6 +105,20 @@ class AudioCaptureService {
   }
 
   Future<int> start({int sampleRate = 16000}) async {
+    final desktop = _desktopRecorder;
+    if (desktop != null) {
+      try {
+        await desktop.start(sampleRate: sampleRate);
+      } on AudioCaptureException {
+        rethrow;
+      } on MissingPluginException {
+        throw AudioCaptureException('ضبط صدا روی دسکتاپ به arecord یا ffmpeg نیاز دارد');
+      } catch (e) {
+        throw AudioCaptureException('شروع ضبط روی دسکتاپ ناموفق بود: $e');
+      }
+      _running = true;
+      return sampleRate;
+    }
     try {
       final result = await _method.invokeMethod<int>('start', {'sampleRate': sampleRate});
       _running = true;
@@ -76,6 +133,15 @@ class AudioCaptureService {
   Future<void> stop() async {
     if (!_running) return;
     _running = false;
+    final desktop = _desktopRecorder;
+    if (desktop != null) {
+      try {
+        await desktop.stop();
+      } catch (_) {}
+      await _desktopSub?.cancel();
+      _desktopSub = null;
+      return;
+    }
     try {
       await _method.invokeMethod('stop');
     } on MissingPluginException {

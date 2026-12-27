@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.parsgrand" "\0"
-            VALUE "FileDescription", "voiceaccept" "\0"
+            VALUE "FileDescription", "VoiceAccept" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "voiceaccept" "\0"
+            VALUE "InternalName", "VoiceAccept" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.parsgrand. All rights reserved." "\0"
             VALUE "OriginalFilename", "voiceaccept.exe" "\0"
-            VALUE "ProductName", "voiceaccept" "\0"
+            VALUE "ProductName", "VoiceAccept" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

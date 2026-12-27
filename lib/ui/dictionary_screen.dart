@@ -3,12 +3,13 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 
+import '../editor/export_saver.dart';
 import '../post_processing/glossary_packs.dart';
 import '../post_processing/language_mode.dart';
 import '../post_processing/voice_commands.dart';
 import '../storage/models.dart';
+import 'desktop_file_picker.dart';
 import 'providers.dart';
 import 'widgets/app_widgets.dart';
 import 'widgets/waveform_view.dart';
@@ -202,17 +203,9 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
       }
       String? savedPath;
       try {
-        final base = await ref.read(platformBridgeProvider).getAppDocumentsDir();
-        if (base != null) {
-          final dir = Directory(p.join(base, 'exports'));
-          if (!await dir.exists()) await dir.create(recursive: true);
-          final now = DateTime.now();
-          final stamp = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
-              '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
-          final f = File(p.join(dir.path, 'voiceaccept_dictionary_$stamp.txt'));
-          await f.writeAsString(content);
-          savedPath = f.path;
-        }
+        final now = DateTime.now();
+        final stamp = ExportSaver.timestamp(now).substring(0, 13); // YYYYMMDD_HHMM
+        savedPath = await ExportSaver.saveText(content, fileName: 'voiceaccept_dictionary_$stamp.txt');
       } catch (_) {}
       if (!mounted) return;
       await showDialog<void>(
@@ -259,7 +252,7 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
 
   Future<void> _importDictionary() async {
     if (_dictionaryBusy) return;
-    final file = await ref.read(platformBridgeProvider).pickFile(kind: 'dictionary');
+    final file = await pickFileForImport(context, ref, kind: 'dictionary');
     if (file == null || !mounted) return;
     setState(() => _dictionaryBusy = true);
     try {
