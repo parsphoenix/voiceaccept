@@ -87,7 +87,7 @@
 | فایل | پلتفرم | توضیح |
 |---|---|---|
 | [`VoiceAccept-v1.8.0-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v1.8.0/VoiceAccept-v1.8.0-release.apk) | Android (arm64-v8a + armeabi-v7a) | ۳۱٫۲ مگابایت · minSdk 24 · targetSdk 34 · compileSdk 36 |
-| بیلدهای Linux / Windows | دسکتاپ (آزمایشی) | توسط گردش‌کار [Build Desktop](.github/workflows/build-desktop.yml) ساخته و در صورت موفقیت به همان ریلیز پیوست می‌شوند |
+| بیلدهای Linux / Windows | دسکتاپ (آزمایشی) | ⏳ هنوز منتشر نشده — بیلد دسکتاپ فعلاً فقط با اجرای دستی دستورهای زیر قابل ساخت است |
 
 **SHA-256 فایل APK نسخهٔ 1.8.0:**
 
@@ -97,7 +97,7 @@
 
 **نصب:** فایل APK را روی گوشی اندروید ۷ به بالا باز کنید و اجازهٔ نصب از منابع ناشناس را بدهید. این APK با کلید **debug** قالب Flutter امضا شده و مناسب نصب مستقیم (sideload) است؛ برای انتشار در Google Play باید با کلید release خودتان امضا شود.
 
-> 🖥️ **دسکتاپ (آزمایشی):** بیلدهای Linux و Windows فقط برای ساخت و ارزیابی رابط کاربری ارائه می‌شوند. هستهٔ اصلی محصول — کیبورد IME، حباب شناور، ضبط صدا و موتورهای بومی — پیاده‌سازی اندرویدی دارد و در دسکتاپ فعال نیست.
+> 🖥️ **دسکتاپ (آزمایشی):** بیلدهای Linux و Windows هنوز در صفحهٔ ریلیز قرار نگرفته‌اند و فقط برای اعتبارسنجی کامپایل و ارزیابی رابط کاربری قابل ساخت‌اند. هستهٔ اصلی محصول — کیبورد IME، حباب شناور، ضبط صدا و موتورهای بومی — پیاده‌سازی اندرویدی دارد و در دسکتاپ فعال نیست.
 
 ## 🆕 تغییرات برجستهٔ نسخهٔ 1.8.0
 
@@ -150,22 +150,18 @@ flutter build apk --release --target-platform android-arm64,android-arm
 
 > اسکریپت `./build-apk.sh` در این مخزن نسخهٔ قابل‌بازتولید بیلد محیط توسعه (همراه با بررسی امضا، zipalign و هم‌ترازی ۱۶KB کتابخانه‌های بومی) است؛ مسیرهای داخل آن مخصوص محیط ساخت اصلی است و برای دستگاه خودتان باید مسیرها را تنظیم کنید.
 
-### Linux / Windows (آزمایشی، از طریق GitHub Actions)
+### Linux / Windows (آزمایشی)
 
-فایل [`.github/workflows/build-desktop.yml`](.github/workflows/build-desktop.yml) دو کار `build-linux` و `build-windows` را اجرا می‌کند:
-
-- با `workflow_dispatch` (ورودی `tag`، پیش‌فرض `v1.8.0`) یا push روی تگ‌های `v*`
-- خروجی‌ها: `VoiceAccept-<tag>-linux-x64.tar.gz` و `VoiceAccept-<tag>-windows-x64.zip`
-- هر دو به‌عنوان Artifact نگه‌داری و به GitHub Release همان تگ پیوست می‌شوند.
-
-اجرای دستی محلی:
+> ⏳ **وضعیت:** بیلد خودکار GitHub Actions برای دسکتاپ هنوز به این مخزن اضافه نشده است؛ تا آن زمان بیلدهای Linux/Windows فقط با اجرای دستی دستورهای زیر ساخته می‌شوند و در صفحهٔ ریلیز موجود نیستند.
 
 ```bash
 # Linux
 flutter config --enable-linux-desktop && flutter pub get && flutter build linux --release
+# خروجی: build/linux/x64/release/bundle/
 
 # Windows (PowerShell)
 flutter config --enable-windows-desktop ; flutter pub get ; flutter build windows --release
+# خروجی: build\windows\x64\runner\Release\
 ```
 
 > ⚠️ بیلد دسکتاپ فقط برای اعتبارسنجی کامپایل و نمایش رابط کاربری است؛ امکاناتی که به پل اندرویدی وابسته‌اند (میکروفن بومی، موتورهای JNI، IME و حباب شناور) در لینوکس/ویندوز فعال نمی‌شوند.
