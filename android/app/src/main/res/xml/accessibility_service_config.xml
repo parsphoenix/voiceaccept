@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  VoiceAccept keyboard-bubble accessibility service.
+  canRetrieveWindowContent is FALSE: this service never reads window content or
+  text. It only listens to window state/type changes to detect whether ANY
+  keyboard (IME) window is open, and optionally filters volume key events for
+  the quick-record toggle.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRequestFilterKeyEvents"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/accessibility_service_description"
+    android:notificationTimeout="100"
+    android:settingsActivity="com.parsgrand.voiceaccept.MainActivity" />

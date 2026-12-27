@@ -1,0 +1,24 @@
+VoiceAccept — keyboard layouts and key model
+=============================================
+
+The keyboard layout JSON files under
+`assets/floris/keyboard/` (qwerty.json, persian.json, mod_qwerty.json,
+mod_persian.json, symbols_ltr.json, symbols_rtl.json) and the key code /
+layout model in `com.parsgrand.voiceaccept.keyboard` (FlorisKeyCode.kt,
+FlorisKeyData.kt, FlorisKeyboardLayouts.kt) are derived from the FlorisBoard
+project:
+
+  FlorisBoard — https://github.com/florisboard/florisboard
+  Copyright (C) 2021-2025 The FlorisBoard Contributors
+  Licensed under the Apache License, Version 2.0 (see LICENSE-Apache-2.0.txt)
+
+Changes made by VoiceAccept:
+  * Only the minimal English (QWERTY) and Persian (فارسی) character rows,
+    bottom modifier rows and symbol layers are included (the large
+    multilingual packs, Jetpack Compose UI, gesture typing, dictionary and
+    extension assets of FlorisBoard are NOT included).
+  * The bottom-row `ime_ui_mode_media` key was replaced with a microphone key
+    (`voice_input`, code -233) that starts/stops VoiceAccept dictation.
+  * The layout parser was re-implemented for Android's built-in `org.json`
+    (no kotlinx.serialization dependency) and the keyboard renderer is a
+    classic Android View (no Jetpack Compose).

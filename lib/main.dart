@@ -1,0 +1,32 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'storage/database.dart';
+import 'storage/models.dart';
+import 'storage/repositories.dart';
+import 'ui/app_shell.dart';
+import 'ui/providers.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final db = AppDatabase();
+  final repo = SettingsRepository(db);
+  AppSettings settings;
+  try {
+    final saved = await repo.hasSaved();
+    final loaded = await repo.load();
+    // First launch (no saved settings yet): show the simple 3-step onboarding.
+    settings = saved ? loaded : const AppSettings().copyWith(tutorialDone: false);
+  } catch (_) {
+    settings = const AppSettings();
+  }
+  runApp(
+    ProviderScope(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        initialSettingsProvider.overrideWithValue(settings),
+      ],
+      child: const VoiceAcceptApp(),
+    ),
+  );
+}

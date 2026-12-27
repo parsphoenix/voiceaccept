@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">نمایش خودکار حباب میکروفن VoiceAccept هنگام باز شدن کیبورد. این سرویس فقط رویدادهای پنجره (باز/بسته شدن صفحه‌کلید) را می‌بیند و هرگز محتوای صفحه یا متن برنامه‌ها را نمی‌خواند.</string>
+    <string name="app_name">VoiceAccept</string>
+</resources>

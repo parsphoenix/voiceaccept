@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 140" fill="none">
+  <circle cx="110" cy="70" r="46" fill="#8B7CF6" opacity="0.12"/>
+  <circle cx="110" cy="70" r="34" stroke="#6C5CE7" stroke-width="4"/>
+  <path d="M76 70h68M110 36c10 10 16 22 16 34s-6 24-16 34c-10-10-16-22-16-34s6-24 16-34z" stroke="#6C5CE7" stroke-width="4"/>
+  <rect x="34" y="52" width="34" height="36" rx="10" fill="#FDE7C8"/>
+  <text x="51" y="76" font-size="15" text-anchor="middle" fill="#8A5A2B" font-family="sans-serif">ب</text>
+  <rect x="152" y="52" width="34" height="36" rx="10" fill="#CFF3EF"/>
+  <text x="169" y="76" font-size="14" text-anchor="middle" fill="#1E7F78" font-family="sans-serif">A</text>
+</svg>

@@ -1,0 +1,49 @@
+name: voiceaccept
+description: "VoiceAccept — offline real-time Persian/English speech-to-text & global dictation (Wispr Flow style)"
+publish_to: 'none'
+version: 1.8.0+12
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^3.5.0
+  sqflite: ^2.4.8
+  path: ^1.9.1
+  crypto: ^3.0.8
+  flutter_svg: ^2.6.0
+  cryptography: ^2.9.0
+  http: ^1.7.0
+  pdf: ^3.14.0
+  archive: ^4.8.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icons/
+    - assets/illustrations/
+    - assets/images/
+    - assets/models/
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Vazirmatn-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Vazirmatn-Bold.ttf
+          weight: 700
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Variable.ttf
