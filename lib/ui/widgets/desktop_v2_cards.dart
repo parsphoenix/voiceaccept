@@ -1175,6 +1175,12 @@ class _DesktopDictationLinkState extends ConsumerState<DesktopDictationLink> {
     final settings = ref.read(settingsProvider);
     final statusChanged = state.status != _lastStatus;
     _lastStatus = state.status;
+    if (statusChanged && state.status != DictationStatus.idle) {
+      // Any dictation start (in-app mic button too) must release the wake-word
+      // microphone so the recording session can open it exclusively.
+      _wakeRestartTimer?.cancel();
+      if (_wakeListening || _wakeStarting) unawaited(_stopWakeListening());
+    }
     if (statusChanged) {
       unawaited(DesktopNativeBridge.setTrayState(
           state.status == DictationStatus.listening ? 'recording' : 'idle'));

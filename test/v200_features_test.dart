@@ -987,6 +987,7 @@ card 1: USB [USB Audio Device], device 0: USB Audio [USB Audio]
       expect(win, contains('ResolveInitialWindowSize'));
       expect(win, contains('std::min(430, std::max(340, work_w - 48))'));
       expect(win, contains('std::min(760, std::max(520, work_h - 56))'));
+      expect(win, contains('FlutterDesktopGetDpiForMonitor'));
     });
 
     test('Windows runner metadata, manifest and icon follow the AV-mitigation rules', () {

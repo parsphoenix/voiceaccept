@@ -1,6 +1,7 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <flutter_windows.h>
 
 #include <algorithm>
 
@@ -11,10 +12,14 @@ namespace {
 
 // v2.1.0: standard compact window size that always fits inside the monitor's
 // work area (e.g. 1366x768 or smaller laptop screens) — no part of the window
-// can end up off-screen or under the taskbar.
-Win32Window::Size ResolveInitialWindowSize(const RECT& work) {
-  const int work_w = work.right - work.left;
-  const int work_h = work.bottom - work.top;
+// can end up off-screen or under the taskbar. Win32Window::Create scales the
+// logical size by the monitor DPI, so the physical work area is converted to
+// logical units first (PerMonitorV2).
+Win32Window::Size ResolveInitialWindowSize(const RECT& work, double scale) {
+  const int work_w = static_cast<int>(static_cast<double>(work.right - work.left) /
+                                      (scale > 0.0 ? scale : 1.0));
+  const int work_h = static_cast<int>(static_cast<double>(work.bottom - work.top) /
+                                      (scale > 0.0 ? scale : 1.0));
   int width = std::min(430, std::max(340, work_w - 48));
   int height = std::min(760, std::max(520, work_h - 56));
   if (work_w > 0 && width > work_w) width = work_w;
@@ -22,10 +27,15 @@ Win32Window::Size ResolveInitialWindowSize(const RECT& work) {
   return Win32Window::Size(width, height);
 }
 
-Win32Window::Point ResolveInitialWindowOrigin(const RECT& work, const Win32Window::Size& size) {
-  const int work_w = work.right - work.left;
-  const int x = work.left + std::max(0, (work_w - size.width) / 2);
-  const int y = work.top + 16;
+Win32Window::Point ResolveInitialWindowOrigin(const RECT& work,
+                                             const Win32Window::Size& size,
+                                             double scale) {
+  const double s = scale > 0.0 ? scale : 1.0;
+  const int work_left = static_cast<int>(static_cast<double>(work.left) / s);
+  const int work_w = static_cast<int>(static_cast<double>(work.right - work.left) / s);
+  const int work_top = static_cast<int>(static_cast<double>(work.top) / s);
+  const int x = work_left + std::max(0, (work_w - size.width) / 2);
+  const int y = work_top + 16;
   return Win32Window::Point(x, y);
 }
 
@@ -74,8 +84,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     work_w = 1366;
     work_h = 768;
   }
-  const Win32Window::Size size = ResolveInitialWindowSize(work);
-  const Win32Window::Point origin = ResolveInitialWindowOrigin(work, size);
+  const double dpi_scale = [&work]() {
+    const UINT dpi = FlutterDesktopGetDpiForMonitor(::MonitorFromRect(&work, MONITOR_DEFAULTTONEAREST));
+    return dpi > 0 ? static_cast<double>(dpi) / 96.0 : 1.0;
+  }();
+  const Win32Window::Size size = ResolveInitialWindowSize(work, dpi_scale);
+  const Win32Window::Point origin = ResolveInitialWindowOrigin(work, size, dpi_scale);
   const std::string size_log = "wWinMain: window size " + std::to_string(size.width) + "x" +
                                std::to_string(size.height) + " (work area " +
                                std::to_string(work_w) + "x" + std::to_string(work_h) + ")";
