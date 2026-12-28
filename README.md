@@ -86,10 +86,10 @@
 
 | فایل | پلتفرم | توضیح |
 |---|---|---|
-| [`VoiceAccept-v2.1.0-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.1.0/VoiceAccept-v2.1.0-release.apk) | Android (arm64-v8a + armeabi-v7a) | حدود ۳۳ مگابایت · minSdk 24 · targetSdk 34 · compileSdk 36 · امضای v1+v2+v3 با همان کلید (بدون هیچ تغییر در `android/`) |
+| [`VoiceAccept-v2.1.0-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.1.0/VoiceAccept-v2.1.0-release.apk) | Android (arm64-v8a + armeabi-v7a) | ۳۳٫۲۷ مگابایت · minSdk 24 · targetSdk 34 · compileSdk 36 · امضای v1+v2+v3 با همان کلید (بدون هیچ تغییر در `android/`) |
 | `VoiceAccept-v2.1.0-windows-x64-Setup.exe` | Windows 10+ x64 | **نصب‌کنندهٔ کم‌حجم per-user** (Inno Setup، بدون Admin/UAC) در `%LOCALAPPDATA%\Programs\VoiceAccept` + میان‌بر دسکتاپ (اختیاری) و Start Menu + حذف‌کنندهٔ تمیز · بدون `ffmpeg` |
-| `VoiceAccept-v2.1.0-windows-x64.zip` | Windows 10+ x64 | نسخهٔ پرتابل کم‌حجم (حدود ~۲۵ مگابایت · بدون `ffmpeg`) |
-| `VoiceAccept-v2.1.0-linux-x64.tar.gz` | Linux x64 | بستهٔ کم‌حجم (حدود ~۲۳ مگابایت · بدون `ffmpeg`) |
+| `VoiceAccept-v2.1.0-windows-x64.zip` | Windows 10+ x64 | نسخهٔ پرتابل کم‌حجم (۲۵٫۶۳ مگابایت · بدون `ffmpeg`) |
+| `VoiceAccept-v2.1.0-linux-x64.tar.gz` | Linux x64 | بستهٔ کم‌حجم (۲۳٫۴۸ مگابایت · بدون `ffmpeg`) |
 | `SHA256SUMS.txt` | — | هش SHA-256 **هر چهار فایل** (APK + Setup.exe + ZIP + tar.gz) |
 
 **نکته‌های ویندوز (صادقانه):**

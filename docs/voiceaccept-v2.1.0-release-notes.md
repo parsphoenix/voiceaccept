@@ -49,10 +49,10 @@
 
 | فایل | پلتفرم | حجم | توضیح |
 |---|---|---|---|
-| <span dir="ltr">`VoiceAccept-v2.1.0-release.apk`</span> | Android (<span dir="ltr">arm64-v8a + armeabi-v7a</span>) | APK_SIZE | <span dir="ltr">minSdk 24 · targetSdk 34 · compileSdk 36</span> · امضای <span dir="ltr">v1+v2+v3</span> با همان کلید · بدون هیچ تغییری در <span dir="ltr">`android/`</span> |
-| <span dir="ltr">`VoiceAccept-v2.1.0-windows-x64-Setup.exe`</span> | Windows 10+ x64 | SETUP_SIZE | نصب‌کنندهٔ کم‌حجم <span dir="ltr">per-user</span> (<span dir="ltr">Inno Setup</span>، بدون <span dir="ltr">Admin/UAC</span>) در <span dir="ltr">`%LOCALAPPDATA%\Programs\VoiceAccept`</span> |
-| <span dir="ltr">`VoiceAccept-v2.1.0-windows-x64.zip`</span> | Windows 10+ x64 | ZIP_SIZE | نسخهٔ پرتابل کم‌حجم (بدون <span dir="ltr">`ffmpeg`</span>) |
-| <span dir="ltr">`VoiceAccept-v2.1.0-linux-x64.tar.gz`</span> | Linux x64 | TAR_SIZE | بستهٔ کم‌حجم (بدون <span dir="ltr">`ffmpeg`</span>) |
+| <span dir="ltr">`VoiceAccept-v2.1.0-release.apk`</span> | Android (<span dir="ltr">arm64-v8a + armeabi-v7a</span>) | ۳۳٫۲۷ مگابایت <span dir="ltr">(33,271,500 B)</span> | <span dir="ltr">minSdk 24 · targetSdk 34 · compileSdk 36</span> · امضای <span dir="ltr">v1+v2+v3</span> با همان کلید · بدون هیچ تغییری در <span dir="ltr">`android/`</span> |
+| <span dir="ltr">`VoiceAccept-v2.1.0-windows-x64-Setup.exe`</span> | Windows 10+ x64 | ۲۱٫۴۵ مگابایت <span dir="ltr">(21,454,009 B)</span> | نصب‌کنندهٔ کم‌حجم <span dir="ltr">per-user</span> (<span dir="ltr">Inno Setup</span>، بدون <span dir="ltr">Admin/UAC</span>) در <span dir="ltr">`%LOCALAPPDATA%\Programs\VoiceAccept`</span> |
+| <span dir="ltr">`VoiceAccept-v2.1.0-windows-x64.zip`</span> | Windows 10+ x64 | ۲۵٫۶۳ مگابایت <span dir="ltr">(25,628,350 B)</span> | نسخهٔ پرتابل کم‌حجم (بدون <span dir="ltr">`ffmpeg`</span>) |
+| <span dir="ltr">`VoiceAccept-v2.1.0-linux-x64.tar.gz`</span> | Linux x64 | ۲۳٫۴۸ مگابایت <span dir="ltr">(23,482,919 B)</span> | بستهٔ کم‌حجم (بدون <span dir="ltr">`ffmpeg`</span>) |
 | <span dir="ltr">`SHA256SUMS.txt`</span> | — | — | هش <span dir="ltr">SHA-256</span> هر چهار فایل |
 
 ## ⚠️ نکات صادقانه
@@ -65,7 +65,7 @@
 ## 🧪 تست و کیفیت
 - <span dir="ltr">`flutter analyze --no-fatal-infos`</span>: ۰ خطا / ۰ هشدار.
 - <span dir="ltr">`flutter test`</span>: **۵۳۴ تست سبز** (شامل ۲۴ تست جدید <span dir="ltr">v2.1.0</span> در <span dir="ltr">`test/v210_features_test.dart`</span>).
-- بیلد واقعی <span dir="ltr">APK</span> نسخهٔ <span dir="ltr">2.1.0+18</span> و بیلدهای <span dir="ltr">GitHub Actions</span> ویندوز/لینوکس و تأیید <span dir="ltr">HTTP 200</span> + <span dir="ltr">SHA-256</span> هر چهار فایل.
+- بیلد واقعی <span dir="ltr">APK</span> نسخهٔ <span dir="ltr">2.1.0+18</span> (SHA-256: <span dir="ltr">`388b6bd4a2c9a80452d77f6925a828e8b3379935d356caea673f3be3507670ab`</span>) و بیلدهای <span dir="ltr">GitHub Actions</span> ویندوز/لینوکس (run <span dir="ltr">52373868379</span>، موفق) و تأیید <span dir="ltr">HTTP 200</span> + <span dir="ltr">SHA-256</span> هر چهار فایل با <span dir="ltr">`SHA256SUMS.txt`</span>.
 
 ## 🇬🇧 English summary
 <span dir="ltr">VoiceAccept v2.1.0 (build 18) adds native Windows microphone capture via Win32 waveIn and native audio file decoding via Windows Media Foundation (no ffmpeg required), a native Windows file picker, an auto-recording hotkey field with Push-to-Talk / Toggle modes, a real-RMS floating capsule with auto-hide (default 10 s), optional configurable wake-word listening (off by default), live or end-of-recording typing into the focused field, Windows startup via HKCU Run (off by default), a system tray icon with a full right-click menu, and a compact responsive window clamped to the monitor work area.</span>
