@@ -123,7 +123,7 @@
 - در `desktop/native/CMakeLists.txt` فلگ‌های ثابت `GGML_AVX`/`GGML_AVX2`/`GGML_BMI2`/`GGML_FMA`/`GGML_F16C`/`GGML_SSE42` در بیلد دسکتاپ **خاموش** شدند (مبنای x86-64 با SSE2) تا هیچ دستور AVX2ای داخل DLL/SO منتشرشده نباشد؛ لپ‌تاپ‌های قدیمی مثل Fujitsu A1530 ممکن است AVX/AVX2 نداشته باشند. کتابخانهٔ Rust موتور TinyASR هم با `-C target-cpu=x86-64` بیلد می‌شود.
 
 ### ۴) بسته‌های کم‌حجم + `Setup.exe` (گردش‌کار v4)
-- فایل جدید [`docs/voiceaccept-build-desktop-v4.yml`](docs/voiceaccept-build-desktop-v4.yml) (کپی در `.github/workflows/build-desktop.yml` و `/workspace/downloads/voiceaccept-build-desktop-v4.yml`):
+- فایل جدید [`docs/voiceaccept-build-desktop-v4.yml`](docs/voiceaccept-build-desktop-v4.yml) و کپی در `/workspace/downloads/voiceaccept-build-desktop-v4.yml` (توکن GitHub برنامهٔ Pickle مجوز نوشتن زیر `.github/workflows/` را ندارد؛ بنابراین محتوای این فایل باید یک بار در `.github/workflows/build-desktop.yml` جایگزین شود تا Actions از v4 استفاده کند — لینک جایگزینی در متن ریلیز):
   - **بدون `ffmpeg`/`ffplay`/`ffprobe`** — حجم ویندوز حدود ~۲۵MB و لینوکس ~۲۳MB (به‌جای ۲۸۹٫۸MB نسخهٔ v3). اگر کاربر `ffmpeg` سیستمی داشته باشد برنامه خودش پیدایش می‌کند.
   - **دو فایل ویندوز:** `VoiceAccept-v2.0.3-windows-x64.zip` (پرتابل کم‌حجم) و `VoiceAccept-v2.0.3-windows-x64-Setup.exe` (نصب‌کنندهٔ Inno Setup با اسکریپت `windows/installer/voiceaccept.iss` و آیکون `app_icon.ico`: نصب per-user بدون UAC/Admin در `%LOCALAPPDATA%\Programs\VoiceAccept`، میان‌بر دسکتاپ و Start Menu، حذف‌کنندهٔ تمیز).
   - **کتابخانه‌های MSVC Runtime** (`vcruntime140.dll`، `vcruntime140_1.dll`، `msvcp140.dll`) در صورت وجود، بهترین‌تلاش کنار `voiceaccept.exe` باندل می‌شوند.
