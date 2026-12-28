@@ -24,7 +24,7 @@ Win32Window::Size ResolveInitialWindowSize(const RECT& work, double scale) {
   int height = std::min(760, std::max(520, work_h - 56));
   if (work_w > 0 && width > work_w) width = work_w;
   if (work_h > 0 && height > work_h) height = work_h;
-  return Win32Window::Size(width, height);
+  return Win32Window::Size(static_cast<unsigned int>(width), static_cast<unsigned int>(height));
 }
 
 Win32Window::Point ResolveInitialWindowOrigin(const RECT& work,
@@ -34,9 +34,10 @@ Win32Window::Point ResolveInitialWindowOrigin(const RECT& work,
   const int work_left = static_cast<int>(static_cast<double>(work.left) / s);
   const int work_w = static_cast<int>(static_cast<double>(work.right - work.left) / s);
   const int work_top = static_cast<int>(static_cast<double>(work.top) / s);
-  const int x = work_left + std::max(0, (work_w - size.width) / 2);
+  const int size_w = static_cast<int>(size.width);
+  const int x = work_left + std::max(0, (work_w - size_w) / 2);
   const int y = work_top + 16;
-  return Win32Window::Point(x, y);
+  return Win32Window::Point(static_cast<unsigned int>(x), static_cast<unsigned int>(y));
 }
 
 }  // namespace

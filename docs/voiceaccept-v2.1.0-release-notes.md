@@ -7,7 +7,7 @@
 ## ✅ چه چیزهایی در <span dir="ltr">v2.1.0</span> اضافه شد
 
 ### ۱) ضبط زندهٔ میکروفن بومی ویندوز — بدون <span dir="ltr">ffmpeg</span>
-- ضبط با <span dir="ltr">Win32 waveIn*</span> (`waveInOpen` / `waveInGetNumDevs` / `waveInGetDeviceCapsW`) در <span dir="ltr">`windows/runner/desktop_native.cpp`</span> پیاده شد: خروجی <span dir="ltr">16 kHz mono PCM (s16le)</span> از طریق <span dir="ltr">EventChannel</span> به نام <span dir="ltr">`com.parsgrand.voiceaccept/mic_events`</span> به Dart می‌رسد و با همان بسته‌های ۵۰ میلی‌ثانیه‌ای و <span dir="ltr">RMS</span> واقعی پردازش می‌شود.
+- ضبط با <span dir="ltr">Win32 waveIn*</span> (`waveInOpen` / `waveInGetNumDevs` / `waveInGetDevCapsW`) در <span dir="ltr">`windows/runner/desktop_native.cpp`</span> پیاده شد: خروجی <span dir="ltr">16 kHz mono PCM (s16le)</span> از طریق <span dir="ltr">EventChannel</span> به نام <span dir="ltr">`com.parsgrand.voiceaccept/mic_events`</span> به Dart می‌رسد و با همان بسته‌های ۵۰ میلی‌ثانیه‌ای و <span dir="ltr">RMS</span> واقعی پردازش می‌شود.
 - لیست و انتخاب میکروفن‌های واقعی ویندوز (پیش‌فرض ویندوز + دستگاه‌های <span dir="ltr">waveIn</span>) در تنظیمات. <span dir="ltr">ffmpeg (dshow)</span> فقط <span dir="ltr">fallback</span> اختیاری است.
 
 ### ۲) دیکود بومی فایل صوتی با <span dir="ltr">Windows Media Foundation</span> — بدون <span dir="ltr">ffmpeg</span>

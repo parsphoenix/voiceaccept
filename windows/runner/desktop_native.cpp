@@ -1659,7 +1659,7 @@ flutter::EncodableList DesktopNative::ListMicDevices() {
   const UINT count = ::waveInGetNumDevs();
   for (UINT i = 0; i < count; ++i) {
     WAVEINCAPSW caps{};
-    if (::waveInGetDeviceCapsW(i, &caps) == MMSYSERR_NOERROR) {
+    if (::waveInGetDevCapsW(i, &caps) == MMSYSERR_NOERROR) {
       flutter::EncodableMap map;
       map[Ev("index")] = flutter::EncodableValue(static_cast<int32_t>(i));
       map[Ev("name")] = flutter::EncodableValue(WideToUtf8(caps.szPname));

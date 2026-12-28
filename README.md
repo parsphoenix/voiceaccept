@@ -109,7 +109,7 @@
 هدف این نسخه **تکمیل تجربهٔ بومی ویندوز بدون `ffmpeg` + شورت‌کات خودکار + کپسول شناور + سینی سیستم + ریسپانسیوی** بر اساس بازخورد تست واقعی پارس گرند روی ویندوز ۱۰ (Fujitsu A1530) است.
 
 ### ۱) ضبط زندهٔ میکروفن بومی ویندوز بدون `ffmpeg`
-- در `windows/runner/desktop_native.cpp` ضبط زنده با **Win32 `waveIn*`** (`waveInOpen`/`waveInGetNumDevs`/`waveInGetDeviceCapsW`) پیاده شد: انتخاب دستگاه واقعی ویندوز، downmix به mono و resample به **16 kHz 16-bit PCM** و ارسال chunkها از طریق EventChannel `com.parsgrand.voiceaccept/mic_events` به Dart. Dart با `WindowsNativeMicRecorder` همان بسته‌های ۵۰ میلی‌ثانیه‌ای و RMS واقعی را می‌سازد.
+- در `windows/runner/desktop_native.cpp` ضبط زنده با **Win32 `waveIn*`** (`waveInOpen`/`waveInGetNumDevs`/`waveInGetDevCapsW`) پیاده شد: انتخاب دستگاه واقعی ویندوز، downmix به mono و resample به **16 kHz 16-bit PCM** و ارسال chunkها از طریق EventChannel `com.parsgrand.voiceaccept/mic_events` به Dart. Dart با `WindowsNativeMicRecorder` همان بسته‌های ۵۰ میلی‌ثانیه‌ای و RMS واقعی را می‌سازد.
 - لیست میکروفن‌ها در تنظیمات روی ویندوز مستقیماً از خود ویندوز خوانده می‌شود (`winmic:default` و `winmic:<index>`)؛ `ffmpeg` (dshow) فقط fallback اختیاری است.
 
 ### ۲) دیکود بومی فایل صوتی با Windows Media Foundation

@@ -119,7 +119,7 @@ class AudioInputDeviceParser {
     return out;
   }
 
-  /// v2.1.0: converts the native Windows `waveInGetDeviceCapsW` list into
+  /// v2.1.0: converts the native Windows `waveInGetDevCapsW` list into
   /// selectable devices: a synthetic `winmic:default` (WAVE_MAPPER) entry first,
   /// followed by each real recording device as `winmic:<index>`.
   static List<AudioInputDevice> parseWindowsNative(List<Map<String, Object?>> devices) {

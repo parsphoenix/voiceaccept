@@ -353,7 +353,7 @@ void main() {
       final native = File('windows/runner/desktop_native.cpp').readAsStringSync();
       expect(native, contains('waveInOpen'));
       expect(native, contains('waveInGetNumDevs'));
-      expect(native, contains('waveInGetDeviceCapsW'));
+      expect(native, contains('waveInGetDevCapsW'));
       expect(native, contains('com.parsgrand.voiceaccept/mic_events'));
       expect(native, contains('MFCreateSourceReaderFromURL'));
       expect(native, contains('MFStartup'));
