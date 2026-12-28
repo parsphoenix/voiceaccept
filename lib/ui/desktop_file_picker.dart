@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/env_compat.dart';
 import '../system_integration/platform_bridge.dart';
 import 'providers.dart';
 
@@ -36,7 +37,7 @@ String expandUserPath(String raw) {
     value = value.substring(1, value.length - 1).trim();
   }
   if (value == '~' || value.startsWith('~/') || value.startsWith(r'~\')) {
-    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '';
+    final home = EnvCompat.nonEmpty('HOME') ?? EnvCompat.nonEmpty('USERPROFILE') ?? '';
     if (home.isNotEmpty) {
       value = p.join(home, value.length > 1 ? value.substring(2) : '');
     }

@@ -12,7 +12,9 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <cwchar>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -23,8 +25,8 @@
 
 namespace {
 
-constexpr int kPillWidth = 220;
-constexpr int kPillHeight = 52;
+constexpr int kPillWidth = 236;
+constexpr int kPillHeight = 54;
 constexpr int kHotkeyId = 0x5641;  // 'VA' — app-wide WM_HOTKEY identifier
 constexpr wchar_t kPillClass[] = L"VoiceAcceptPillWindow";
 
@@ -32,7 +34,14 @@ int ParsePillState(const std::string& state) {
   if (state == "listening") return 1;
   if (state == "transcribing") return 2;
   if (state == "paused") return 3;
+  if (state == "done") return 4;
   return 0;
+}
+
+std::wstring HexHResult(HRESULT hr) {
+  wchar_t buf[16] = {0};
+  ::swprintf_s(buf, L"0x%08lX", static_cast<unsigned long>(hr));
+  return std::wstring(buf);
 }
 
 std::wstring Utf8ToWide(const std::string& utf8) {
@@ -257,14 +266,20 @@ std::wstring KnownFolderPath(REFKNOWNFOLDERID id) {
 
 bool CreateShortcutFile(const std::wstring& lnk_path,
                         const std::wstring& target,
-                        const std::wstring& icon) {
+                        const std::wstring& icon,
+                        std::wstring* error) {
   IShellLinkW* link = nullptr;
   HRESULT hr = ::CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
                                   __uuidof(IShellLinkW), reinterpret_cast<void**>(&link));
-  if (FAILED(hr) || link == nullptr) return false;
+  if (FAILED(hr) || link == nullptr) {
+    if (error != nullptr) *error = L"CoCreateInstance(IShellLinkW) failed " + HexHResult(hr);
+    return false;
+  }
   link->SetPath(target.c_str());
   if (!icon.empty()) link->SetIconLocation(icon.c_str(), 0);
   link->SetDescription(L"VoiceAccept Offline Voice Dictation");
+  link->SetArguments(L"");
+  link->SetShowCmd(SW_SHOWNORMAL);
   const size_t slash = target.find_last_of(L"\\/");
   if (slash != std::wstring::npos) {
     const std::wstring dir = target.substr(0, slash);
@@ -273,12 +288,48 @@ bool CreateShortcutFile(const std::wstring& lnk_path,
   IPersistFile* file = nullptr;
   hr = link->QueryInterface(__uuidof(IPersistFile), reinterpret_cast<void**>(&file));
   bool ok = false;
+  std::wstring failure;
   if (SUCCEEDED(hr) && file != nullptr) {
     hr = file->Save(lnk_path.c_str(), TRUE);
-    ok = SUCCEEDED(hr);
+    if (SUCCEEDED(hr)) {
+      // Read the .lnk back and confirm its target — a "success" that points
+      // somewhere else is worse than a clear failure.
+      IShellLinkW* verify = nullptr;
+      HRESULT vhr = ::CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
+                                       __uuidof(IShellLinkW), reinterpret_cast<void**>(&verify));
+      if (SUCCEEDED(vhr) && verify != nullptr) {
+        IPersistFile* vf = nullptr;
+        const HRESULT lhr = verify->QueryInterface(__uuidof(IPersistFile), reinterpret_cast<void**>(&vf));
+        if (SUCCEEDED(lhr) && vf != nullptr) {
+          if (SUCCEEDED(vf->Load(lnk_path.c_str(), STGM_READ))) {
+            wchar_t resolved[MAX_PATH] = {0};
+            if (SUCCEEDED(verify->GetPath(resolved, MAX_PATH, nullptr, 0))) {
+              ok = (target == std::wstring(resolved));
+              if (!ok) failure = L"shortcut points to " + std::wstring(resolved) + L" instead of " + target;
+            } else {
+              failure = L"IShellLinkW::GetPath failed after save";
+            }
+          } else {
+            failure = L"IPersistFile::Load failed after save";
+          }
+          vf->Release();
+        } else {
+          failure = L"IPersistFile query (verify) failed " + HexHResult(lhr);
+        }
+        verify->Release();
+      } else {
+        failure = L"CoCreateInstance (verify) failed " + HexHResult(vhr);
+      }
+      if (!ok && failure.empty()) failure = L"shortcut verification failed";
+    } else {
+      failure = L"IPersistFile::Save failed " + HexHResult(hr);
+    }
     file->Release();
+  } else {
+    failure = L"IPersistFile query failed " + HexHResult(hr);
   }
   link->Release();
+  if (!ok && error != nullptr) *error = failure;
   return ok;
 }
 
@@ -292,6 +343,7 @@ struct DesktopNative::PillState {
   double phase = 0.0;
   bool dragging = false;
   bool moved = false;
+  bool has_position = false;
   POINT press{0, 0};
   POINT offset{0, 0};
 };
@@ -437,6 +489,7 @@ LRESULT CALLBACK DesktopNative::PillWndProc(HWND window,
         state->moved = true;
       }
       if (state->moved) {
+        state->has_position = true;
         ::SetWindowPos(window, HWND_TOPMOST, cur.x - state->offset.x, cur.y - state->offset.y,
                        0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
       }
@@ -456,8 +509,18 @@ LRESULT CALLBACK DesktopNative::PillWndProc(HWND window,
       ::GetClientRect(window, &rc);
       const int w = rc.right - rc.left;
       const int h = rc.bottom - rc.top;
+      if (w <= 0 || h <= 0 || dc == nullptr) {
+        ::EndPaint(window, &ps);
+        return 0;
+      }
       HDC mem = ::CreateCompatibleDC(dc);
-      HBITMAP bmp = ::CreateCompatibleBitmap(dc, w, h);
+      HBITMAP bmp = mem != nullptr ? ::CreateCompatibleBitmap(dc, w, h) : nullptr;
+      if (mem == nullptr || bmp == nullptr) {
+        if (bmp != nullptr) ::DeleteObject(bmp);
+        if (mem != nullptr) ::DeleteDC(mem);
+        ::EndPaint(window, &ps);
+        return 0;
+      }
       HGDIOBJ old_bmp = ::SelectObject(mem, bmp);
 
       HBRUSH back = ::CreateSolidBrush(RGB(22, 24, 29));
@@ -478,6 +541,7 @@ LRESULT CALLBACK DesktopNative::PillWndProc(HWND window,
       const bool active = state->state == 1;
       const bool paused = state->state == 3;
       const bool transcribing = state->state == 2;
+      const bool done = state->state == 4;
       const double pulse = 0.5 + 0.5 * std::sin(state->phase);
       int dot_r = 4;
       COLORREF dot_color = RGB(153, 168, 189);
@@ -489,23 +553,57 @@ LRESULT CALLBACK DesktopNative::PillWndProc(HWND window,
         dot_color = RGB(245, 158, 36);
       } else if (paused) {
         dot_color = RGB(245, 115, 102);
+      } else if (done) {
+        dot_r = 5;
+        dot_color = RGB(33, 212, 140);
       }
-      ::SelectObject(mem, ::GetStockObject(NULL_PEN));
       HBRUSH dot_brush = ::CreateSolidBrush(dot_color);
-      HGDIOBJ prev_brush = ::SelectObject(mem, dot_brush);
-      ::Ellipse(mem, 26 - dot_r, h / 2 - dot_r, 26 + dot_r, h / 2 + dot_r);
-      ::SelectObject(mem, prev_brush);
-      ::DeleteObject(dot_brush);
+      if (dot_brush != nullptr) {
+        HGDIOBJ prev_brush = ::SelectObject(mem, dot_brush);
+        ::SelectObject(mem, ::GetStockObject(NULL_PEN));
+        ::Ellipse(mem, 24 - dot_r, h / 2 - dot_r, 24 + dot_r, h / 2 + dot_r);
+        ::SelectObject(mem, prev_brush);
+        ::DeleteObject(dot_brush);
+      }
 
-      // Live RMS waveform bars (14 bars, teal -> blue).
-      const int bars = 14;
+      // Visible status word: REC / ... / II / OK.
+      const wchar_t* label = L"";
+      COLORREF label_color = RGB(153, 168, 189);
+      if (active) {
+        label = L"REC";
+        label_color = RGB(33, 212, 140);
+      } else if (transcribing) {
+        label = L"...";
+        label_color = RGB(245, 158, 36);
+      } else if (paused) {
+        label = L"II";
+        label_color = RGB(245, 115, 102);
+      } else if (done) {
+        label = L"OK";
+        label_color = RGB(33, 212, 140);
+      }
+      if (label[0] != L'\0') {
+        HFONT font = ::CreateFontW(-12, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                                   DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+        HGDIOBJ old_font = font != nullptr ? ::SelectObject(mem, font) : nullptr;
+        ::SetBkMode(mem, TRANSPARENT);
+        ::SetTextColor(mem, label_color);
+        RECT text_rc{42, 0, 88, h};
+        ::DrawTextW(mem, label, -1, &text_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        if (old_font != nullptr) ::SelectObject(mem, old_font);
+        if (font != nullptr) ::DeleteObject(font);
+      }
+
+      // Live RMS waveform bars (11 bars, teal -> blue).
+      const int bars = 11;
       const int bar_w = 5;
-      const int gap = 5;
+      const int gap = 4;
       const int total_w = bars * bar_w + (bars - 1) * gap;
-      const int start_x = 46 + (w - 46 - 14 - total_w) / 2;
-      const int max_h = h - 18;
+      const int start_x = 96 + (w - 96 - 8 - total_w) / 2;
+      const int max_h = h - 20;
       double amp = state->level;
-      if (paused || transcribing || state->state == 0) amp = 0.0;
+      if (paused || transcribing || done || state->state == 0) amp = 0.0;
       for (int i = 0; i < bars; i++) {
         const double wave =
             0.35 + 0.65 * (0.5 + 0.5 * std::sin(static_cast<double>(i) * 0.82 + state->phase * 1.8));
@@ -519,10 +617,12 @@ LRESULT CALLBACK DesktopNative::PillWndProc(HWND window,
         const int green = static_cast<int>(199 + (130 - 199) * t);
         const int blue = static_cast<int>(140 + (246 - 140) * t);
         HBRUSH bar_brush = ::CreateSolidBrush(RGB(red, green, blue));
-        HGDIOBJ bar_prev = ::SelectObject(mem, bar_brush);
-        ::RoundRect(mem, x, y, x + bar_w, y + bar_h, bar_w, bar_w);
-        ::SelectObject(mem, bar_prev);
-        ::DeleteObject(bar_brush);
+        if (bar_brush != nullptr) {
+          HGDIOBJ bar_prev = ::SelectObject(mem, bar_brush);
+          ::RoundRect(mem, x, y, x + bar_w, y + bar_h, bar_w, bar_w);
+          ::SelectObject(mem, bar_prev);
+          ::DeleteObject(bar_brush);
+        }
       }
 
       ::BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
@@ -560,8 +660,23 @@ bool DesktopNative::ShowPill(double level, const std::string& state) {
   pill_->state = ParsePillState(state);
   RECT work{};
   ::SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-  const int x = work.left + ((work.right - work.left) - kPillWidth) / 2;
-  const int y = work.bottom - kPillHeight - 72;
+  int x = work.left + ((work.right - work.left) - kPillWidth) / 2;
+  int y = work.bottom - kPillHeight - 72;
+  if (pill_->has_position) {
+    // Keep the position the user dragged the pill to (v2.0.1), clamped to the
+    // current work area so a removed monitor cannot hide it off-screen.
+    RECT current{};
+    if (::GetWindowRect(pill_->hwnd, &current) != 0) {
+      x = current.left;
+      y = current.top;
+    }
+    const int max_x = work.right - kPillWidth;
+    const int max_y = work.bottom - kPillHeight;
+    if (x < work.left) x = work.left;
+    if (y < work.top) y = work.top;
+    if (x > max_x) x = max_x;
+    if (y > max_y) y = max_y;
+  }
   ::ShowWindow(pill_->hwnd, SW_SHOWNOACTIVATE);
   ::SetWindowPos(pill_->hwnd, HWND_TOPMOST, x, y, kPillWidth, kPillHeight,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -660,32 +775,53 @@ flutter::EncodableMap DesktopNative::CreateShortcuts(const std::string& executab
     map[Ev("message")] = Ev("empty_executable_path");
     return map;
   }
+  // COM must be initialised on this thread (main() already did it; S_FALSE or
+  // RPC_E_CHANGED_MODE are both fine and handled).
+  const HRESULT co = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  const bool co_ok = SUCCEEDED(co);
   const std::wstring icon = icon_path.empty() ? target : Utf8ToWide(icon_path);
   int created = 0;
-  std::wstring first_path;
+  std::wstring desktop_lnk;
+  std::wstring start_menu_lnk;
+  std::wstring first_error;
   if (include_desktop) {
     const std::wstring desktop = KnownFolderPath(FOLDERID_Desktop);
-    if (!desktop.empty()) {
+    if (desktop.empty()) {
+      first_error = L"desktop folder unavailable";
+    } else {
       const std::wstring lnk = desktop + L"\\VoiceAccept.lnk";
-      if (CreateShortcutFile(lnk, target, icon)) {
+      std::wstring err;
+      if (CreateShortcutFile(lnk, target, icon, &err)) {
         created++;
-        first_path = lnk;
+        desktop_lnk = lnk;
+      } else if (first_error.empty()) {
+        first_error = L"desktop: " + err;
       }
     }
   }
   if (include_start_menu) {
     const std::wstring programs = KnownFolderPath(FOLDERID_Programs);
-    if (!programs.empty()) {
+    if (programs.empty()) {
+      if (first_error.empty()) first_error = L"start menu folder unavailable";
+    } else {
       const std::wstring lnk = programs + L"\\VoiceAccept.lnk";
-      if (CreateShortcutFile(lnk, target, icon)) {
+      std::wstring err;
+      if (CreateShortcutFile(lnk, target, icon, &err)) {
         created++;
-        if (first_path.empty()) first_path = lnk;
+        start_menu_lnk = lnk;
+      } else if (first_error.empty()) {
+        first_error = L"start menu: " + err;
       }
     }
   }
+  if (co_ok) ::CoUninitialize();
+  const std::wstring first_path = !desktop_lnk.empty() ? desktop_lnk : start_menu_lnk;
   map[Ev("ok")] = flutter::EncodableValue(created > 0);
-  map[Ev("message")] = Ev("");
+  map[Ev("message")] = flutter::EncodableValue(WideToUtf8(first_error));
   map[Ev("path")] = flutter::EncodableValue(WideToUtf8(first_path));
+  map[Ev("desktopPath")] = flutter::EncodableValue(WideToUtf8(desktop_lnk));
+  map[Ev("startMenuPath")] = flutter::EncodableValue(WideToUtf8(start_menu_lnk));
+  map[Ev("createdCount")] = flutter::EncodableValue(static_cast<int64_t>(created));
   return map;
 }
 
@@ -693,15 +829,37 @@ flutter::EncodableMap DesktopNative::RemoveShortcuts(bool include_desktop,
                                                      bool include_start_menu) {
   flutter::EncodableMap map;
   int removed = 0;
+  std::wstring first_error;
   if (include_desktop) {
     const std::wstring desktop = KnownFolderPath(FOLDERID_Desktop);
-    if (!desktop.empty() && ::DeleteFileW((desktop + L"\\VoiceAccept.lnk").c_str())) removed++;
+    if (!desktop.empty()) {
+      const std::wstring lnk = desktop + L"\\VoiceAccept.lnk";
+      if (::DeleteFileW(lnk.c_str())) {
+        removed++;
+      } else {
+        const DWORD err = ::GetLastError();
+        if (err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND && first_error.empty()) {
+          first_error = L"desktop: DeleteFile failed (" + std::to_wstring(err) + L")";
+        }
+      }
+    }
   }
   if (include_start_menu) {
     const std::wstring programs = KnownFolderPath(FOLDERID_Programs);
-    if (!programs.empty() && ::DeleteFileW((programs + L"\\VoiceAccept.lnk").c_str())) removed++;
+    if (!programs.empty()) {
+      const std::wstring lnk = programs + L"\\VoiceAccept.lnk";
+      if (::DeleteFileW(lnk.c_str())) {
+        removed++;
+      } else {
+        const DWORD err = ::GetLastError();
+        if (err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND && first_error.empty()) {
+          first_error = L"start menu: DeleteFile failed (" + std::to_wstring(err) + L")";
+        }
+      }
+    }
   }
   map[Ev("ok")] = flutter::EncodableValue(removed > 0);
-  map[Ev("message")] = Ev("");
+  map[Ev("message")] = flutter::EncodableValue(WideToUtf8(first_error));
+  map[Ev("removedCount")] = flutter::EncodableValue(static_cast<int64_t>(removed));
   return map;
 }

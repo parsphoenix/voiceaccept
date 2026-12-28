@@ -421,7 +421,9 @@ class _DesktopIntegrationCardState extends ConsumerState<DesktopIntegrationCard>
       if (mounted) {
         setState(() {
           _shortcutInstalled = res.ok ? true : _shortcutInstalled;
-          _status = res.message;
+          _status = res.path != null && res.path!.isNotEmpty
+              ? '${res.message}\nمسیر میان‌بر: ${res.path}'
+              : res.message;
         });
         showAppSnack(context, res.message, error: !res.ok);
       }
@@ -585,6 +587,7 @@ class _DesktopDictationLinkState extends ConsumerState<DesktopDictationLink> {
   StreamSubscription<void>? _tapSub;
   StreamSubscription<void>? _hotkeySub;
   ToggleTriggerWatcher? _watcher;
+  Timer? _hidePillTimer;
   bool _startedByDesktop = false;
   DictationStatus _lastStatus = DictationStatus.idle;
   int _lastPillUpdateMs = 0;
@@ -629,6 +632,13 @@ class _DesktopDictationLinkState extends ConsumerState<DesktopDictationLink> {
     }
     if (state.isBusy) return;
     _startedByDesktop = true;
+    // v2.0.1: show the native pill immediately when the hotkey/pill is pressed
+    // so recording feedback is instant (even while the model is loading). If
+    // the start fails the state becomes idle and the pill hides again.
+    _hidePillTimer?.cancel();
+    if (ref.read(settingsProvider).desktopPillEnabled) {
+      unawaited(DesktopNativeBridge.pillShow(level: 0, state: 'listening'));
+    }
     final mode = ref.read(studioModeProvider);
     if (mode == StudioMode.streaming) {
       await notifier.startStreaming();
@@ -643,15 +653,21 @@ class _DesktopDictationLinkState extends ConsumerState<DesktopDictationLink> {
     final statusChanged = state.status != _lastStatus;
     _lastStatus = state.status;
     if (statusChanged) {
-      if (state.status == DictationStatus.listening) {
+      final pillState = desktopPillStateFor(
+        status: state.status.name,
+        paused: state.paused,
+        startedByDesktop: _startedByDesktop,
+        hasError: state.error.isNotEmpty,
+        hasText: state.confirmedText.trim().isNotEmpty,
+      );
+      if (pillState == 'listening' || pillState == 'paused') {
         if (settings.desktopPillEnabled) {
-          await DesktopNativeBridge.pillShow(
-            level: state.rms,
-            state: state.paused ? 'paused' : 'listening',
-          );
+          await DesktopNativeBridge.pillShow(level: state.rms, state: pillState);
         }
-      } else if (state.status == DictationStatus.transcribing) {
+      } else if (pillState == 'transcribing') {
         await DesktopNativeBridge.pillUpdate(level: 0, state: 'transcribing');
+      } else if (pillState == 'done') {
+        // handled after text injection below
       } else {
         await DesktopNativeBridge.pillHide();
       }
@@ -676,12 +692,25 @@ class _DesktopDictationLinkState extends ConsumerState<DesktopDictationLink> {
         try {
           await DesktopTextInjector().inject(text, mode: mode);
         } catch (_) {}
+        if (settings.desktopPillEnabled) {
+          // v2.0.1: brief «done» state on the pill before hiding, so the user
+          // can tell recording → transcribing → done apart.
+          await DesktopNativeBridge.pillShow(level: 0, state: 'done');
+          _hidePillTimer?.cancel();
+          _hidePillTimer = Timer(const Duration(milliseconds: 750), () {
+            if (mounted) unawaited(DesktopNativeBridge.pillHide());
+          });
+        }
+      } else {
+        _hidePillTimer?.cancel();
+        await DesktopNativeBridge.pillHide();
       }
     }
   }
 
   @override
   void dispose() {
+    _hidePillTimer?.cancel();
     _tapSub?.cancel();
     _hotkeySub?.cancel();
     _watcher?.stop();

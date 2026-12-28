@@ -655,6 +655,14 @@ class AppSettings {
   /// Shows the native always-on-top floating pill while dictating (desktop).
   final bool desktopPillEnabled;
 
+  // v2.0.1: in-app auto-update (Android / Windows / Linux).
+  /// Checks GitHub Releases on startup (non-blocking, silent when offline).
+  final bool updateCheckOnStartup;
+
+  /// When true a found update is downloaded, verified and applied
+  /// automatically; when false the update is only reported in Settings.
+  final bool updateAutoApply;
+
   // v1.4.0: editor typography, optional cloud STT/chat selection, editable
   // punctuation voice commands, and last offline model for auto-fallback.
   final String editorFontSize; // small | medium | large
@@ -724,6 +732,8 @@ class AppSettings {
     this.desktopHotkey = 'Ctrl+Shift+Space',
     this.desktopHotkeyEnabled = true,
     this.desktopPillEnabled = true,
+    this.updateCheckOnStartup = true,
+    this.updateAutoApply = true,
     this.editorFontSize = 'medium',
     this.cloudProviderId = '',
     this.cloudModel = '',
@@ -793,6 +803,8 @@ class AppSettings {
     String? desktopHotkey,
     bool? desktopHotkeyEnabled,
     bool? desktopPillEnabled,
+    bool? updateCheckOnStartup,
+    bool? updateAutoApply,
     String? editorFontSize,
     String? cloudProviderId,
     String? cloudModel,
@@ -862,6 +874,8 @@ class AppSettings {
       desktopHotkey: desktopHotkey ?? this.desktopHotkey,
       desktopHotkeyEnabled: desktopHotkeyEnabled ?? this.desktopHotkeyEnabled,
       desktopPillEnabled: desktopPillEnabled ?? this.desktopPillEnabled,
+      updateCheckOnStartup: updateCheckOnStartup ?? this.updateCheckOnStartup,
+      updateAutoApply: updateAutoApply ?? this.updateAutoApply,
       editorFontSize: editorFontSize ?? this.editorFontSize,
       cloudProviderId: cloudProviderId ?? this.cloudProviderId,
       cloudModel: cloudModel ?? this.cloudModel,
@@ -932,6 +946,8 @@ class AppSettings {
         'desktopHotkey': desktopHotkey,
         'desktopHotkeyEnabled': desktopHotkeyEnabled,
         'desktopPillEnabled': desktopPillEnabled,
+        'updateCheckOnStartup': updateCheckOnStartup,
+        'updateAutoApply': updateAutoApply,
         'editorFontSize': editorFontSize,
         'cloudProviderId': cloudProviderId,
         'cloudModel': cloudModel,
@@ -1033,6 +1049,8 @@ class AppSettings {
           : _str(json['desktopHotkey'], d.desktopHotkey),
       desktopHotkeyEnabled: _bool(json['desktopHotkeyEnabled'], d.desktopHotkeyEnabled),
       desktopPillEnabled: _bool(json['desktopPillEnabled'], d.desktopPillEnabled),
+      updateCheckOnStartup: _bool(json['updateCheckOnStartup'], d.updateCheckOnStartup),
+      updateAutoApply: _bool(json['updateAutoApply'], d.updateAutoApply),
       editorFontSize: _enumValue(
           json['editorFontSize'], const ['small', 'medium', 'large'], d.editorFontSize),
       cloudProviderId: _str(json['cloudProviderId'], d.cloudProviderId),

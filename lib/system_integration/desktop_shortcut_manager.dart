@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+import '../core/env_compat.dart';
+
 import 'desktop_integration.dart';
 import 'desktop_support.dart';
 
@@ -49,12 +51,13 @@ class DesktopShortcutManager {
     this.chmodExecutable,
   }) : support = support ?? DesktopPlatformSupport.current();
 
-  String get _home => homeOverride ?? Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '';
+  String get _home =>
+      homeOverride ?? EnvCompat.nonEmpty('HOME') ?? EnvCompat.nonEmpty('USERPROFILE') ?? '';
 
   String get _executable => executablePathOverride ?? Platform.resolvedExecutable;
 
   String get _xdgDataHome {
-    final env = Platform.environment['XDG_DATA_HOME'];
+    final env = EnvCompat.nonEmpty('XDG_DATA_HOME');
     if (env != null && env.isNotEmpty && p.isAbsolute(env)) return env;
     return p.join(_home, '.local', 'share');
   }
@@ -127,15 +130,28 @@ class DesktopShortcutManager {
       includeStartMenu: true,
     );
     final ok = res['ok'] == true;
-    final msg = (res['message'] ?? '').toString();
+    final techMsg = (res['message'] ?? '').toString().trim();
+    final created = <String>[
+      if ((res['desktopPath'] ?? '').toString().trim().isNotEmpty) (res['desktopPath'] as String).trim(),
+      if ((res['startMenuPath'] ?? '').toString().trim().isNotEmpty) (res['startMenuPath'] as String).trim(),
+    ];
+    String message;
+    if (ok) {
+      message = created.isNotEmpty
+          ? 'میان‌بر ساخته شد و نقطهٔ هدف آن تأیید شد: ${created.join(' · ')}'
+          : 'میان‌بر VoiceAccept در دسکتاپ و منوی Start ساخته شد.';
+      if (techMsg.isNotEmpty) message = '$message (هشدار: $techMsg)';
+    } else {
+      message = techMsg.isNotEmpty
+          ? 'ساخت میان‌بر ویندوز ناموفق بود: $techMsg'
+          : 'ساخت میان‌بر ویندوز ناموفق بود (COM IShellLinkW خطا برگرداند).';
+    }
     return ShortcutResult(
       ok: ok,
-      message: msg.isNotEmpty
-          ? msg
-          : ok
-              ? 'میان‌بر VoiceAccept در دسکتاپ و منوی Start ساخته شد.'
-              : 'ساخت میان‌بر ویندوز ناموفق بود.',
-      path: res['path']?.toString(),
+      message: message,
+      path: (res['path']?.toString().isNotEmpty ?? false)
+          ? res['path']!.toString()
+          : (created.isNotEmpty ? created.first : null),
     );
   }
 
@@ -145,10 +161,12 @@ class DesktopShortcutManager {
             DesktopNativeBridge.removeShortcut(includeDesktop: includeDesktop, includeStartMenu: includeStartMenu);
     final res = await fn(includeDesktop: true, includeStartMenu: true);
     final ok = res['ok'] == true;
-    final msg = (res['message'] ?? '').toString();
+    final techMsg = (res['message'] ?? '').toString().trim();
     return ShortcutResult(
       ok: ok,
-      message: msg.isNotEmpty ? msg : (ok ? 'میان‌برهای ویندوز حذف شدند.' : 'حذف میان‌بر ویندوز ناموفق بود.'),
+      message: ok
+          ? 'میان‌برهای ویندوز حذف شدند.'
+          : (techMsg.isNotEmpty ? 'حذف میان‌بر ویندوز ناموفق بود: $techMsg' : 'میان‌بری برای حذف پیدا نشد.'),
     );
   }
 

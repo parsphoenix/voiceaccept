@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,7 @@ import 'history_snippets_screen.dart';
 import 'model_hub_screen.dart';
 import 'onboarding_screen.dart';
 import 'providers.dart';
+import 'update_provider.dart';
 import 'settings_screen.dart';
 import 'widgets/app_widgets.dart';
 import 'widgets/desktop_frame.dart';
@@ -66,15 +69,33 @@ class _DockDestination {
   const _DockDestination(this.label, this.icon);
 }
 
-class AppShell extends StatefulWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
   @override
-  State<AppShell> createState() => _AppShellState();
+  ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends ConsumerState<AppShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // v2.0.1: non-blocking startup update check (never blocks UI, silent when
+    // offline). Skipped in widget tests so flutter_test has no pending timers
+    // or network calls.
+    if (Platform.environment['FLUTTER_TEST'] != 'true') {
+      Future.microtask(() async {
+        if (!mounted) return;
+        final settings = ref.read(settingsProvider);
+        if (!settings.updateCheckOnStartup) return;
+        try {
+          await ref.read(updateControllerProvider.notifier).checkNow(silent: true);
+        } catch (_) {}
+      });
+    }
+  }
 
   static const _destinations = [
     _DockDestination('دیکته', 'mic'),

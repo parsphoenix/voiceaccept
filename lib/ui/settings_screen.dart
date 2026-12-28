@@ -14,6 +14,7 @@ import 'desktop_file_picker.dart';
 import 'providers.dart';
 import 'widgets/app_widgets.dart';
 import 'widgets/desktop_setup_cards.dart';
+import 'widgets/update_card.dart';
 import 'widgets/desktop_v2_cards.dart';
 import 'widgets/waveform_view.dart';
 
@@ -405,7 +406,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             DesktopIntegrationCard(
               trailing: resetButton(SettingsSection.desktop, 'دسکتاپ'),
             ),
+            const DesktopEnginesCard(),
           ],
+          // v2.0.1: in-app auto-update card on Android, Windows and Linux.
+          if (support.isAndroid || support.isDesktop) const UpdateCard(),
           if (support.isAndroid)
             SectionCard(
             icon: 'mic',
@@ -951,10 +955,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('VoiceAccept 2.0.0 — دیکتهٔ آفلاین و ابری فارسی/انگلیسی',
+                          Text('VoiceAccept 2.0.1 — دیکتهٔ آفلاین و ابری فارسی/انگلیسی',
                               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.8)),
                           SizedBox(height: 3),
-                          Text('نسخهٔ 2.0.0 (build 14) · whisper.cpp 1.9.6 · TinyASR + tinylid · audio.cpp · Cloud · Desktop',
+                          Text('نسخهٔ 2.0.1 (build 15) · whisper.cpp 1.9.6 · TinyASR + tinylid · audio.cpp · Cloud · Desktop',
                               style: TextStyle(fontSize: 11)),
                         ],
                       ),
@@ -967,9 +971,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ? 'موتورها: whisper.cpp (libvoicewhisper.so، GGML/GGUF)، TinyASR بومی (libvoicetinyasr.so، پک‌های ‎.tzf.gz) '
                           'و audio.cpp (libaudiocpp.so، GGUF خانوادهٔ TinyASR). همه برای arm64-v8a و armeabi-v7a. '
                           'رونویسی آفلاین کاملاً روی همین گوشی انجام می‌شود. اگر خودتان در مرکز مدل → آنلاین کلید یک ارائه‌دهنده (OpenAI/Groq/Deepgram/Gemini/سفارشی) را وارد کنید، صوت برای رونویسی، خلاصه یا ترجمه به همان سرویس ارسال می‌شود؛ کلید در Android Keystore رمزنگاری می‌شود.'
-                      : 'نسخهٔ دسکتاپ (${support.displayNameFa}): پایگاه‌دادهٔ SQLite واقعی با sqflite_common_ffi، رونویسی ابری و رونویسی فایل، '
-                          'خروجی‌های TXT/MD/SRT/DOCX/PDF در Downloads/VoiceAccept، ضبط زنده از طریق arecord/ffmpeg و رونویسی آفلاین از طریق whisper-cli. '
-                          'موتورهای JNI اندروید (TinyASR/audio.cpp/whisper.cpp JNI)، کیبورد IME، حباب شناور و کاشی Quick Settings در دسکتاپ در دسترس نیستند. '
+                      : 'نسخهٔ دسکتاپ (${support.displayNameFa}) — v2.0.1: پایگاه‌دادهٔ SQLite واقعی با sqflite_common_ffi، رونویسی ابری و رونویسی فایل، '
+                          'خروجی‌های TXT/MD/SRT/DOCX/PDF در Downloads/VoiceAccept، ضبط زنده از طریق arecord/ffmpeg، رمزگشایی و پخش همهٔ فرمت‌ها با ffmpeg/ffplay همراه برنامه، '
+                          'موتورهای بومی whisper.cpp (voicewhisper)، TinyASR (voicetinyasr) و audio.cpp (voiceaudiocpp) کنار فایل اجرایی، '
+                          'حباب شناور بومی، هات‌کیف سراسری، تزریق متن و به‌روزرسان داخلی. '
+                          'کیبورد IME، حباب اندرویدی و کاشی Quick Settings فقط در اندروید هستند. '
                           'کلید API ابری در فایل محلی cloud_keys.json با دسترسی محدود ‎(chmod 600) ذخیره می‌شود.',
                   style: const TextStyle(fontSize: 11.5, height: 1.6),
                 ),

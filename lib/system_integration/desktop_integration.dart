@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/env_compat.dart';
+
 /// Parsed desktop global hotkey (`Ctrl+Shift+Space` style).
 class HotkeySpec {
   final bool ctrl;
@@ -295,17 +297,18 @@ class DesktopNativeBridge {
 
 /// Default toggle trigger file location (OS app-data directory or temp).
 Future<ToggleTriggerFile> defaultToggleTriggerFile() async {
-  final env = Platform.environment;
   String base;
   if (Platform.isWindows) {
-    base = env['APPDATA'] ?? env['TEMP'] ?? Directory.systemTemp.path;
+    base = EnvCompat.nonEmpty('APPDATA') ??
+        EnvCompat.nonEmpty('TEMP') ??
+        EnvCompat.nonEmpty('TMP') ??
+        Directory.systemTemp.path;
   } else if (Platform.isMacOS) {
-    base = env['HOME'] != null
-        ? p.join(env['HOME']!, 'Library', 'Application Support')
-        : Directory.systemTemp.path;
+    final home = EnvCompat.nonEmpty('HOME');
+    base = home != null ? p.join(home, 'Library', 'Application Support') : Directory.systemTemp.path;
   } else {
-    final xdg = env['XDG_RUNTIME_DIR'];
-    base = (xdg != null && xdg.isNotEmpty) ? xdg : (env['HOME'] ?? Directory.systemTemp.path);
+    final xdg = EnvCompat.nonEmpty('XDG_RUNTIME_DIR');
+    base = xdg ?? EnvCompat.nonEmpty('HOME') ?? Directory.systemTemp.path;
   }
   return ToggleTriggerFile(File(p.join(base, 'voiceaccept_toggle.trigger')));
 }
@@ -314,4 +317,24 @@ Future<ToggleTriggerFile> defaultToggleTriggerFile() async {
 double pillLevelFromRms(double rms) {
   final normalized = rms <= 0 ? 0.0 : (rms * 18.0).clamp(0.0, 1.0);
   return normalized;
+}
+
+
+/// Pure mapping from the dictation state to the native pill state string
+/// (v2.0.1, unit tested): `listening`, `paused`, `transcribing`, `done` or
+/// `hidden`. `done` is shown briefly after a desktop-started dictation that
+/// produced text so the user can tell recording → transcribing → done apart.
+String desktopPillStateFor({
+  required String status,
+  bool paused = false,
+  bool startedByDesktop = false,
+  bool hasError = false,
+  bool hasText = false,
+}) {
+  if (status == 'listening' || status == 'loadingModel') {
+    return paused ? 'paused' : 'listening';
+  }
+  if (status == 'transcribing') return 'transcribing';
+  if (status == 'idle' && startedByDesktop && hasText && !hasError) return 'done';
+  return 'hidden';
 }

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 import '../audio/desktop_audio_decoder.dart';
+import '../audio/desktop_audio_player.dart';
 import '../storage/history_audio_store.dart';
 import 'app_paths.dart';
 import 'desktop_support.dart';
@@ -321,7 +322,6 @@ class PlatformBridge {
   /// v2.0.0: encrypted `VAAU1` files are transparently decrypted to a temp
   /// file for playback, and that temp file is deleted on [stopAudio].
   Future<int> playAudio(String path) async {
-    if (!isAndroid) return -1;
     await _cleanupPlaybackTemp();
     var playPath = path;
     try {
@@ -334,6 +334,18 @@ class PlatformBridge {
     } catch (_) {
       return -1;
     }
+    if (!isAndroid) {
+      // Desktop (v2.0.1): play through ffplay so wav/mp3/m4a/ogg/opus/flac/wma/
+      // webm history recordings all play back in the History screen.
+      final exists = await File(playPath).exists();
+      if (!exists) {
+        await _cleanupPlaybackTemp();
+        return -1;
+      }
+      final duration = await _desktopPlayerOrCreate.play(playPath, fallbackDurationMs: fallbackDurationMs ?? 0);
+      if (duration <= 0) await _cleanupPlaybackTemp();
+      return duration;
+    }
     try {
       return await _channel.invokeMethod<int>('audioPlay', {'path': playPath}) ?? -1;
     } on MissingPluginException {
@@ -344,6 +356,13 @@ class PlatformBridge {
       return -1;
     }
   }
+
+  /// Optional duration hint when neither ffprobe nor a WAV header is available.
+  int? fallbackDurationMs;
+
+  DesktopAudioPlayer? _desktopPlayer;
+  DesktopAudioPlayer get _desktopPlayerOrCreate =>
+      _desktopPlayer ??= DesktopAudioPlayer(toolchain: toolchain);
 
   Future<void> _cleanupPlaybackTemp() async {
     final temp = _playbackTempPath;
@@ -357,7 +376,13 @@ class PlatformBridge {
 
   /// Seeks the current playback position (milliseconds) — waveform scrubbing.
   Future<int> seekAudio(int positionMs) async {
-    if (!isAndroid) return -1;
+    if (!isAndroid) {
+      try {
+        return await _desktopPlayerOrCreate.seek(positionMs);
+      } catch (_) {
+        return -1;
+      }
+    }
     try {
       return await _channel.invokeMethod<int>('audioSeek', {'positionMs': positionMs}) ?? -1;
     } on MissingPluginException {
@@ -369,7 +394,13 @@ class PlatformBridge {
 
   /// Current native playback position in milliseconds (-1 when stopped).
   Future<int> audioPosition() async {
-    if (!isAndroid) return -1;
+    if (!isAndroid) {
+      try {
+        return _desktopPlayer?.positionMs ?? -1;
+      } catch (_) {
+        return -1;
+      }
+    }
     try {
       return await _channel.invokeMethod<int>('audioPosition') ?? -1;
     } on MissingPluginException {
@@ -380,7 +411,13 @@ class PlatformBridge {
   }
 
   Future<void> stopAudio() async {
-    if (!isAndroid) return;
+    if (!isAndroid) {
+      try {
+        await _desktopPlayer?.stop();
+      } catch (_) {}
+      await _cleanupPlaybackTemp();
+      return;
+    }
     try {
       await _channel.invokeMethod('audioStop');
     } on MissingPluginException {

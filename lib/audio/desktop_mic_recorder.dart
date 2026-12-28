@@ -10,6 +10,11 @@ import 'audio_capture.dart';
 /// Converts raw 16-bit signed little-endian mono PCM bytes into 50 ms
 /// [AudioCapturePacket]s (800 samples at 16 kHz) — identical packet size and
 /// RMS definition to the Android `AudioCaptureHandler`.
+///
+/// v2.0.1: [add] is total — it never throws on empty, odd or malformed input
+/// (the CLI recorder stdout can deliver a truncated/garbled chunk when the
+/// process is killed mid-write). Any unexpected error drops the pending
+/// buffer and returns an empty list instead of crashing the isolate.
 class Pcm16Packetizer {
   final int sampleRate;
   final int chunkSamples;
@@ -27,57 +32,85 @@ class Pcm16Packetizer {
   /// [chunkSamples] stays buffered until [flush] is called.
   List<AudioCapturePacket> add(List<int> bytes) {
     if (bytes.isEmpty) return const [];
-    _pending.add(bytes);
-    final all = _pending.takeBytes();
-    final completeBytes = all.length - (all.length % 2);
-    final usableSamples = completeBytes ~/ 2;
-    final packetCount = usableSamples ~/ chunkSamples;
-    final out = <AudioCapturePacket>[];
-    final data = ByteData.sublistView(all, 0, completeBytes);
-    for (var p = 0; p < packetCount; p++) {
-      final baseSample = p * chunkSamples;
-      final samples = Float32List(chunkSamples);
-      var sumSq = 0.0;
-      for (var i = 0; i < chunkSamples; i++) {
-        final v = data.getInt16((baseSample + i) * 2, Endian.little) / 32768.0;
-        samples[i] = v;
-        sumSq += v * v;
+    try {
+      _pending.add(bytes);
+      final all = _pending.takeBytes();
+      if (all.isEmpty) return const [];
+      final completeBytes = all.length - (all.length % 2);
+      final usableSamples = completeBytes ~/ 2;
+      final packetCount = usableSamples ~/ chunkSamples;
+      final out = <AudioCapturePacket>[];
+      if (packetCount > 0) {
+        final data = ByteData.sublistView(all, 0, completeBytes);
+        for (var p = 0; p < packetCount; p++) {
+          final baseSample = p * chunkSamples;
+          final samples = Float32List(chunkSamples);
+          var sumSq = 0.0;
+          for (var i = 0; i < chunkSamples; i++) {
+            final v = data.getInt16((baseSample + i) * 2, Endian.little) / 32768.0;
+            samples[i] = v;
+            sumSq += v * v;
+          }
+          _sequence++;
+          out.add(AudioCapturePacket(
+            samples: samples,
+            rms: math.sqrt(sumSq / chunkSamples),
+            sequence: _sequence,
+          ));
+        }
+        final consumedBytes = packetCount * chunkSamples * 2;
+        if (consumedBytes < all.length) {
+          _pending.add(all.sublist(consumedBytes));
+        }
+      } else {
+        _pending.add(all);
       }
-      _sequence++;
-      out.add(AudioCapturePacket(
-        samples: samples,
-        rms: math.sqrt(sumSq / chunkSamples),
-        sequence: _sequence,
-      ));
+      return out;
+    } catch (_) {
+      // Malformed / partial buffer: drop it and keep the stream alive.
+      try {
+        _pending.clear();
+      } catch (_) {}
+      return const [];
     }
-    final consumedBytes = packetCount * chunkSamples * 2;
-    if (consumedBytes < all.length) {
-      _pending.add(all.sublist(consumedBytes));
-    }
-    return out;
   }
 
   /// Emits whatever partial chunk is left (used on stop so the tail of the
   /// recording is not lost). Returns null when nothing is buffered.
   AudioCapturePacket? flush() {
-    final all = _pending.takeBytes();
-    final completeBytes = all.length - (all.length % 2);
-    final usableSamples = completeBytes ~/ 2;
-    if (usableSamples == 0) return null;
-    final data = ByteData.sublistView(all, 0, completeBytes);
-    final samples = Float32List(usableSamples);
-    var sumSq = 0.0;
-    for (var i = 0; i < usableSamples; i++) {
-      final v = data.getInt16(i * 2, Endian.little) / 32768.0;
-      samples[i] = v;
-      sumSq += v * v;
+    try {
+      final all = _pending.takeBytes();
+      if (all.isEmpty) return null;
+      final completeBytes = all.length - (all.length % 2);
+      final usableSamples = completeBytes ~/ 2;
+      if (usableSamples == 0) return null;
+      final data = ByteData.sublistView(all, 0, completeBytes);
+      final samples = Float32List(usableSamples);
+      var sumSq = 0.0;
+      for (var i = 0; i < usableSamples; i++) {
+        final v = data.getInt16(i * 2, Endian.little) / 32768.0;
+        samples[i] = v;
+        sumSq += v * v;
+      }
+      _sequence++;
+      return AudioCapturePacket(
+        samples: samples,
+        rms: math.sqrt(sumSq / usableSamples),
+        sequence: _sequence,
+      );
+    } catch (_) {
+      try {
+        _pending.clear();
+      } catch (_) {}
+      return null;
     }
-    _sequence++;
-    return AudioCapturePacket(
-      samples: samples,
-      rms: math.sqrt(sumSq / usableSamples),
-      sequence: _sequence,
-    );
+  }
+
+  void reset() {
+    try {
+      _pending.clear();
+    } catch (_) {}
+    _sequence = 0;
   }
 }
 
@@ -93,12 +126,15 @@ class DesktopMicCommand {
 /// - Linux: `arecord -q -t raw -f S16_LE -c 1 -r 16000 -` (ALSA) when
 ///   installed, otherwise `ffmpeg -f pulse -i default … -f s16le -`
 ///   (works with PulseAudio and PipeWire's pulse compatibility).
-/// - Windows: `ffmpeg -f dshow -i audio="<first audio input>" … -f s16le -`;
+/// - Windows: `ffmpeg -nostdin -f dshow -i audio="<first audio input>" … -f s16le -`;
 ///   the device name is discovered with `ffmpeg -list_devices true -f dshow`.
 /// - macOS: `ffmpeg -f avfoundation -i :0 … -f s16le -` (best effort).
 ///
-/// When neither tool is installed, [start] throws an [AudioCaptureException]
-/// with an honest Persian explanation — the app never crashes.
+/// v2.0.1 crash hardening: every failure of the recorder process (exit code,
+/// stream error, garbage stdout, missing device, start/stop races) is turned
+/// into a single [AudioCaptureException] event on [packets] and an honest
+/// Persian message — the app never lets an unhandled asynchronous error escape
+/// and never touches a process handle from a previous run.
 class DesktopMicRecorder {
   final DesktopPlatformSupport support;
   final DesktopToolchain toolchain;
@@ -120,6 +156,11 @@ class DesktopMicRecorder {
   StreamSubscription<List<int>>? _stderrSub;
   Process? _process;
   bool _running = false;
+  bool _disposed = false;
+
+  /// Monotonic run id: an exit callback from a previous (stopped) process
+  /// must never mutate the state of a newer recording session.
+  int _runId = 0;
 
   DesktopMicRecorder({
     DesktopPlatformSupport? support,
@@ -132,9 +173,13 @@ class DesktopMicRecorder {
         toolchain = toolchain ?? DesktopToolchain.detect();
 
   bool get isRunning => _running;
+  bool get isDisposed => _disposed;
   Stream<AudioCapturePacket> get packets => _packets.stream;
 
   /// Argument list for the raw s16le microphone stream (exposed for tests).
+  ///
+  /// `-nostdin` is essential: without it ffmpeg reads the (never-closed) stdin
+  /// pipe and can stop or misbehave on Windows.
   static List<String> ffmpegCaptureArgs({
     required String inputFormat,
     String? inputDevice,
@@ -142,6 +187,7 @@ class DesktopMicRecorder {
   }) =>
       [
         '-hide_banner',
+        '-nostdin',
         '-loglevel',
         'error',
         '-f',
@@ -290,9 +336,34 @@ class DesktopMicRecorder {
     throw AudioCaptureException('ضبط زندهٔ میکروفن فقط روی اندروید، لینوکس، ویندوز و مک فعال است.');
   }
 
+  void _emitPacket(AudioCapturePacket packet) {
+    if (_disposed || _packets.isClosed) return;
+    try {
+      _packets.add(packet);
+    } catch (_) {}
+  }
+
+  void _emitError(Object error) {
+    if (_disposed || _packets.isClosed) return;
+    try {
+      _packets.addError(error is AudioCaptureException ? error : AudioCaptureException('$error'));
+    } catch (_) {}
+  }
+
   Future<void> start({int sampleRate = 16000}) async {
+    if (_disposed) {
+      throw AudioCaptureException('ضبط‌کنندهٔ میکروفن بسته شده است؛ برنامه را دوباره باز کنید.');
+    }
     if (_running) return;
-    final command = await resolveCommand(sampleRate: sampleRate);
+    final DesktopMicCommand command;
+    try {
+      command = await resolveCommand(sampleRate: sampleRate);
+    } on AudioCaptureException {
+      rethrow;
+    } catch (e) {
+      throw AudioCaptureException('آماده‌سازی ضبط‌کنندهٔ میکروفن ناموفق بود: $e');
+    }
+    if (_running) return; // re-entrant start while resolving the device
     final launcher = processLauncher ?? (exe, args) => Process.start(exe, args);
     Process process;
     try {
@@ -300,52 +371,135 @@ class DesktopMicRecorder {
     } catch (e) {
       throw AudioCaptureException('اجرای ضبط‌کنندهٔ میکروفن ناموفق بود: $e');
     }
+    if (_disposed) {
+      try {
+        process.kill();
+      } catch (_) {}
+      return;
+    }
+    final runId = ++_runId;
     _process = process;
     _running = true;
     _packetizer = Pcm16Packetizer(sampleRate: sampleRate);
+    // ffmpeg must never block on stdin (the pipe stays open in Dart).
+    try {
+      process.stdin.close().catchError((_) {});
+    } catch (_) {}
+
     final stderrTail = <int>[];
-    _stdoutSub = process.stdout.listen((bytes) {
-      final packetizer = _packetizer;
-      if (packetizer == null) return;
-      for (final packet in packetizer.add(bytes)) {
-        if (!_packets.isClosed) _packets.add(packet);
-      }
-    });
-    _stderrSub = process.stderr.listen((bytes) {
-      stderrTail.addAll(bytes);
-      if (stderrTail.length > 4096) {
-        stderrTail.removeRange(0, stderrTail.length - 4096);
-      }
-    });
-    unawaited(process.exitCode.then((code) {
-      if (!_running) return;
-      // The recorder exited on its own (device busy, no Pulse server, …).
+    try {
+      _stdoutSub = process.stdout.listen(
+        (bytes) {
+          if (runId != _runId || _disposed) return;
+          final packetizer = _packetizer;
+          if (packetizer == null) return;
+          final packets = packetizer.add(bytes);
+          for (final packet in packets) {
+            _emitPacket(packet);
+          }
+        },
+        onError: (Object error) {
+          // A broken pipe must never become an unhandled async error.
+          if (runId == _runId) _handleProcessFailure(runId, -1, 'stream error: $error', stderrTail);
+        },
+        cancelOnError: false,
+      );
+      _stderrSub = process.stderr.listen(
+        (bytes) {
+          if (runId != _runId) return;
+          stderrTail.addAll(bytes);
+          if (stderrTail.length > 4096) {
+            stderrTail.removeRange(0, stderrTail.length - 4096);
+          }
+        },
+        onError: (Object _) {},
+        cancelOnError: false,
+      );
+    } catch (e) {
       _running = false;
       _process = null;
-      final tail = String.fromCharCodes(stderrTail).trim();
-      if (!_packets.isClosed) {
-        _packets.addError(AudioCaptureException(
-          'ضبط‌کنندهٔ میکروفن متوقف شد (کد $code)${tail.isEmpty ? '' : ': ${_shortTail(tail)}'}',
-        ));
-      }
-    }));
+      _packetizer = null;
+      try {
+        process.kill();
+      } catch (_) {}
+      throw AudioCaptureException('اتصال به خروجی ضبط‌کنندهٔ میکروفن ناموفق بود: $e');
+    }
+
+    unawaited(_watchExit(process, runId, stderrTail));
+  }
+
+  Future<void> _watchExit(Process process, int runId, List<int> stderrTail) async {
+    int code;
+    try {
+      code = await process.exitCode;
+    } catch (e) {
+      if (runId == _runId) _handleProcessFailure(runId, -1, 'exit error: $e', stderrTail);
+      return;
+    }
+    if (runId != _runId) return; // stale process from an earlier session
+    if (!_running) return;
+    _handleProcessFailure(runId, code, null, stderrTail);
+  }
+
+  /// Called when the CLI recorder exits unexpectedly or its pipe breaks.
+  /// Updates state once per run and emits exactly one error event.
+  void _handleProcessFailure(int runId, int code, String? detail, List<int> stderrTail) {
+    if (runId != _runId || !_running) return;
+    _running = false;
+    final proc = _process;
+    _process = null;
+    _packetizer = null;
+    if (proc != null) {
+      try {
+        proc.kill();
+      } catch (_) {}
+    }
+    final tail = detail ?? String.fromCharCodes(stderrTail).trim();
+    final lines = tail
+        .replaceAll('\r', '\n')
+        .split('\n')
+        .where((l) => l.trim().isNotEmpty)
+        .map((l) => l.trim())
+        .toList()
+        .reversed
+        .take(3)
+        .toList()
+        .reversed
+        .join(' | ');
+    final short = lines.length > 220 ? lines.substring(lines.length - 220) : lines;
+    final codeText = code >= 0 ? 'کد $code' : 'قطع جریان';
+    _emitError(AudioCaptureException(
+      'ضبط‌کنندهٔ میکروفن متوقف شد ($codeText)${short.isEmpty ? '' : ': $short'}',
+    ));
+    unawaited(_cancelSubscriptions());
+  }
+
+  Future<void> _cancelSubscriptions() async {
+    final out = _stdoutSub;
+    final err = _stderrSub;
+    _stdoutSub = null;
+    _stderrSub = null;
+    try {
+      await out?.cancel();
+    } catch (_) {}
+    try {
+      await err?.cancel();
+    } catch (_) {}
   }
 
   Future<void> stop() async {
+    _runId++;
     if (!_running && _process == null) return;
     _running = false;
     final process = _process;
     _process = null;
     final tail = _packetizer?.flush();
-    if (tail != null && !_packets.isClosed) _packets.add(tail);
+    if (tail != null) _emitPacket(tail);
     _packetizer = null;
-    await _stdoutSub?.cancel();
-    await _stderrSub?.cancel();
-    _stdoutSub = null;
-    _stderrSub = null;
+    await _cancelSubscriptions();
     if (process != null) {
       try {
-        process.kill(ProcessSignal.sigterm);
+        process.kill();
       } catch (_) {}
       try {
         await process.exitCode.timeout(const Duration(seconds: 2));
@@ -357,14 +511,14 @@ class DesktopMicRecorder {
     }
   }
 
+  /// Stops the recorder and closes [packets]. Safe to call more than once.
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     await stop();
-    await _packets.close();
-  }
-
-  static String _shortTail(String s) {
-    final line = s.replaceAll('\r', '\n').split('\n').where((l) => l.trim().isNotEmpty).join(' | ');
-    return line.length > 220 ? line.substring(line.length - 220) : line;
+    try {
+      if (!_packets.isClosed) await _packets.close();
+    } catch (_) {}
   }
 }
 
@@ -376,10 +530,17 @@ class WindowsAudioDeviceProbe {
   /// Parses ffmpeg's list_devices output, e.g.
   /// `[dshow @ 0000]   "Microphone (Realtek Audio)" (audio)`.
   static String? parseFirstAudioDevice(String output) {
-    final re = RegExp(r'"([^"]+)"\s*\(audio\)', caseSensitive: false);
-    final match = re.firstMatch(output);
-    final name = match?.group(1)?.trim();
-    return (name == null || name.isEmpty) ? null : name;
+    if (output.isEmpty) return null;
+    try {
+      // ffmpeg prints the friendly device name followed by (audio); the
+      // `Alternative name "..."` lines describe the same device and are ignored.
+      final re = RegExp(r'"([^"]+)"\s*\(audio\)', caseSensitive: false);
+      final match = re.firstMatch(output);
+      final name = match?.group(1)?.trim();
+      return (name == null || name.isEmpty) ? null : name;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<String?> firstAudioInput(
@@ -391,6 +552,7 @@ class WindowsAudioDeviceProbe {
       final start = launcher ?? (exe, args) => Process.start(exe, args);
       process = await start(ffmpegPath, [
         '-hide_banner',
+        '-nostdin',
         '-list_devices',
         'true',
         '-f',
@@ -402,15 +564,41 @@ class WindowsAudioDeviceProbe {
       return null;
     }
     final chunks = <List<int>>[];
-    final sub = process.stderr.listen((d) => chunks.add(d));
+    StreamSubscription<List<int>>? errSub;
+    StreamSubscription<List<int>>? outSub;
     try {
-      await process.exitCode.timeout(const Duration(seconds: 6));
+      try {
+        process.stdin.close().catchError((_) {});
+      } catch (_) {}
+      errSub = process.stderr.listen(
+        (d) => chunks.add(d),
+        onError: (Object _) {},
+        cancelOnError: false,
+      );
+      outSub = process.stdout.listen(
+        (d) => chunks.add(d),
+        onError: (Object _) {},
+        cancelOnError: false,
+      );
+      try {
+        await process.exitCode.timeout(const Duration(seconds: 6));
+      } catch (_) {
+        try {
+          process.kill();
+        } catch (_) {}
+      }
+      await errSub.cancel();
+      await outSub.cancel();
+      final text = String.fromCharCodes(chunks.expand((e) => e));
+      return parseFirstAudioDevice(text);
     } catch (_) {
       try {
-        process.kill();
+        await errSub?.cancel();
       } catch (_) {}
+      try {
+        await outSub?.cancel();
+      } catch (_) {}
+      return null;
     }
-    await sub.cancel();
-    return parseFirstAudioDevice(String.fromCharCodes(chunks.expand((e) => e)));
   }
 }

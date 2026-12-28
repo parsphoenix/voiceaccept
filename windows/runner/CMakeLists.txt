@@ -41,3 +41,18 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+# v2.0.1: native updater helper (voiceaccept_updater.exe) built beside
+# voiceaccept.exe. When the in-app updater has downloaded and SHA-256 verified
+# a new ZIP, it launches this helper detached; the helper waits for
+# voiceaccept.exe to exit, swaps the files and relaunches the app.
+# Plain Win32 — no PowerShell, no .bat/.cmd, no shell.
+add_executable(voiceaccept_updater WIN32
+  "../updater/updater_main.cpp"
+)
+apply_standard_settings(voiceaccept_updater)
+target_compile_definitions(voiceaccept_updater PRIVATE "NOMINMAX")
+target_link_libraries(voiceaccept_updater PRIVATE "shell32.lib")
+# Both targets are declared in this CMakeLists, so with the Visual Studio
+# generator they build into the same output folder
+# (build\windows\x64\runner\Release) and the release ZIP packages both.

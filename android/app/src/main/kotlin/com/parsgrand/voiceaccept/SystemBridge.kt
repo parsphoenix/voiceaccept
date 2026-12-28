@@ -115,6 +115,11 @@ class SystemBridge(private val activity: MainActivity) : MethodChannel.MethodCal
                 val dir = activity.getExternalFilesDir(null) ?: activity.filesDir
                 result.success(dir.absolutePath)
             }
+            // v2.0.1 in-app auto-update: hand a verified APK to the system
+            // package installer (FileProvider content:// URI + ACTION_VIEW).
+            // Android always shows its own confirm dialog — a sideloaded app
+            // cannot bypass it without root/privileged permissions.
+            "installApk" -> result.success(installApk(call.argument<String>("path") ?: ""))
             else -> result.notImplemented()
         }
     }
@@ -357,6 +362,53 @@ class SystemBridge(private val activity: MainActivity) : MethodChannel.MethodCal
             } catch (t: Throwable) {
                 main.post { pending.error("pick_failed", t.message ?: "File copy failed", null) }
             }
+        }
+    }
+
+    /** v2.0.1: opens the system installer for a downloaded, verified APK. */
+    private fun installApk(path: String): Map<String, Any?> {
+        val f = File(path)
+        if (!f.exists() || !f.isFile) {
+            return mapOf(
+                "ok" to false,
+                "message" to "فایل APK به‌روزرسانی پیدا نشد",
+                "detail" to path,
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !activity.packageManager.canRequestPackageInstalls()
+        ) {
+            try {
+                val settings = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + activity.packageName)
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                activity.startActivity(settings)
+            } catch (_: Throwable) {
+            }
+            return mapOf(
+                "ok" to false,
+                "message" to "اجازهٔ «نصب برنامه‌های ناشناس» برای VoiceAccept روشن نیست؛ در صفحهٔ تنظیمات بازشده آن را فعال کنید و دوباره «اجرای به‌روزرسانی» را بزنید.",
+                "needsPermission" to true,
+            )
+        }
+        return try {
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", f)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.startActivity(intent)
+            mapOf(
+                "ok" to true,
+                "message" to "صفحهٔ نصب اندروید باز شد؛ برای به‌روزرسانی روی «نصب» بزنید (اندروید همیشه این تأیید را نشان می‌دهد).",
+            )
+        } catch (t: Throwable) {
+            mapOf(
+                "ok" to false,
+                "message" to (t.message ?: "باز کردن نصب‌کنندهٔ اندروید ناموفق بود"),
+                "detail" to t.javaClass.simpleName,
+            )
         }
     }
 

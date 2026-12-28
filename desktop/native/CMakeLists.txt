@@ -43,7 +43,15 @@ if(VOICEACCEPT_BUILD_WHISPER)
 
   add_subdirectory(${WHISPER_SRC}/ggml ${CMAKE_BINARY_DIR}/ggml EXCLUDE_FROM_ALL)
 
-  add_library(whisper STATIC ${WHISPER_SRC}/src/whisper.cpp)
+  # v2.0.1: whisper.cpp v1.9.6 references the ANEForge encoder hooks
+  # (whisper_aneforge_*) in whisper.cpp; on Windows/Linux whisper-aneforge.cpp
+  # compiles to a no-op stub that defines them. Without this file the Windows
+  # link failed with 3 unresolved externals and voicewhisper.dll was silently
+  # missing from the v2.0.0 ZIP.
+  add_library(whisper STATIC
+    ${WHISPER_SRC}/src/whisper.cpp
+    ${WHISPER_SRC}/src/aneforge/whisper-aneforge.cpp
+  )
   target_compile_definitions(whisper PUBLIC GGML_USE_CPU)
   target_compile_definitions(whisper PRIVATE WHISPER_VERSION="1.9.6")
   target_include_directories(whisper PUBLIC
@@ -69,7 +77,14 @@ if(TINYASR_STATIC_LIB AND EXISTS "${TINYASR_STATIC_LIB}")
   add_library(voicetinyasr SHARED tinyasr/voicetinyasr_capi.cpp)
   target_include_directories(voicetinyasr PRIVATE "${TINYASR_INCLUDE_DIR}")
   target_link_libraries(voicetinyasr PRIVATE tinya_sr_static)
-  if(NOT WIN32)
+  if(WIN32)
+    # v2.0.1: a Rust static library linked into a C++ DLL does not pull in the
+    # Windows system libraries Rust's std uses (v2.0.0 failed to link with
+    # unresolved __imp_WakeByAddressSingle, __imp_closesocket, __imp_getaddrinfo,
+    # __imp_NtReadFile, … so voicetinyasr.dll was missing from the ZIP).
+    target_link_libraries(voicetinyasr PRIVATE
+      ws2_32 ntdll userenv bcrypt advapi32 ole32 shell32 synchronization)
+  else()
     target_link_libraries(voicetinyasr PRIVATE dl pthread m)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

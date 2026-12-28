@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'inference/desktop_engine_status.dart';
 import 'storage/database.dart';
 import 'storage/database_bootstrap.dart';
 import 'storage/history_audio_store.dart';
@@ -45,6 +47,14 @@ Future<void> main() async {
           .catchError((_) => RetentionRunResult.nothing),
     );
   }
+  // v2.0.1 desktop: log which native engines actually loaded (whisper.cpp /
+  // TinyASR / audio.cpp). Never throws; the same list is shown in Settings.
+  unawaited(safeDesktopEngineSelfCheck().then((result) {
+    if (result == null) return;
+    for (final line in result.logLines) {
+      debugPrint('[VoiceAccept] $line');
+    }
+  }));
   runApp(
     ProviderScope(
       overrides: [

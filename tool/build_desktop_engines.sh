@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the VoiceAccept v2.0.0 desktop native engines for the host OS:
+# Builds the VoiceAccept v2.0.1 desktop native engines for the host OS:
 #   libvoicewhisper.so / voicewhisper.dll / libvoicewhisper.dylib   (whisper.cpp)
 #   libvoicetinyasr.so / voicetinyasr.dll / libvoicetinyasr.dylib  (TinyASR Rust)
 #   libvoiceaudiocpp.so / voiceaudiocpp.dll / libvoiceaudiocpp.dylib (audio.cpp)
@@ -42,13 +42,21 @@ has_engine() {
 
 mkdir -p "$OUT" "$WORK"
 
+# copy_out <pattern> <required|optional>
+# whisper + tinyasr are REQUIRED for the v2.0.1 release (their absence in the
+# v2.0.0 Windows ZIP was a silent bug); audio.cpp stays optional.
 copy_out() {
   local pattern="$1"
+  local required="${2:-required}"
   local found
   found=$(find "$WORK" -maxdepth 4 -name "$pattern" -type f | head -n 1 || true)
   if [ -z "$found" ]; then
-    echo "WARN: built artifact $pattern not found" >&2
-    return 1
+    if [ "$required" = "optional" ]; then
+      echo "WARN: optional artifact $pattern not found" >&2
+      return 0
+    fi
+    echo "ERROR: required artifact $pattern was not built" >&2
+    exit 1
   fi
   cp -f "$found" "$OUT/"
   echo "  -> $OUT/$(basename "$found")"
@@ -63,7 +71,7 @@ if has_engine whisper; then
     -DCMAKE_BUILD_TYPE=Release \
     -DVOICEACCEPT_BUILD_WHISPER=ON
   "$CMAKE" --build "$WORK/whisper" --target voicewhisper -j "$JOBS"
-  copy_out "${LIB_PREFIX}voicewhisper.${LIB_EXT}" || true
+  copy_out "${LIB_PREFIX}voicewhisper.${LIB_EXT}" required
 fi
 
 # ---------------------------------------------------------------------------
@@ -92,15 +100,15 @@ PY
   (cd "$BUILD_SRC" && CARGO_BUILD_JOBS="$JOBS" "$CARGO" build --release --features c-api)
   STATIC_LIB="$BUILD_SRC/target/release/libtinyasr.a"
   if [ ! -f "$STATIC_LIB" ]; then
-    echo "WARN: libtinyasr.a was not produced; skipping voicetinyasr" >&2
-  else
-    "$CMAKE" -S "$ROOT/desktop/native" -B "$WORK/tinyasr" \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DTINYASR_STATIC_LIB="$STATIC_LIB" \
-      -DTINYASR_INCLUDE_DIR="$BUILD_SRC/include"
-    "$CMAKE" --build "$WORK/tinyasr" --target voicetinyasr -j "$JOBS"
-    copy_out "${LIB_PREFIX}voicetinyasr.${LIB_EXT}" || true
+    echo "ERROR: libtinyasr.a was not produced by cargo" >&2
+    exit 1
   fi
+  "$CMAKE" -S "$ROOT/desktop/native" -B "$WORK/tinyasr" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DTINYASR_STATIC_LIB="$STATIC_LIB" \
+    -DTINYASR_INCLUDE_DIR="$BUILD_SRC/include"
+  "$CMAKE" --build "$WORK/tinyasr" --target voicetinyasr -j "$JOBS"
+  copy_out "${LIB_PREFIX}voicetinyasr.${LIB_EXT}" required
 fi
 
 # ---------------------------------------------------------------------------
@@ -131,7 +139,7 @@ if has_engine audiocpp; then
       -DAUDIOCPP_LIB="$AUDIO_LIB" \
       -DAUDIOCPP_INCLUDE_DIR="$SRC/include"
     "$CMAKE" --build "$WORK/audiocpp" --target voiceaudiocpp -j "$JOBS"
-    copy_out "${LIB_PREFIX}voiceaudiocpp.${LIB_EXT}" || true
+    copy_out "${LIB_PREFIX}voiceaudiocpp.${LIB_EXT}" optional
   fi
 fi
 

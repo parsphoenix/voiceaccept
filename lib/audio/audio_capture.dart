@@ -62,7 +62,15 @@ class AudioCaptureService {
     final changed = deviceId != _desktopMicDeviceId || enabled != _desktopMicEnabled;
     _desktopMicDeviceId = deviceId;
     _desktopMicEnabled = enabled;
-    if (changed && !_running) _desktop = null;
+    if (changed && !_running) {
+      final old = _desktop;
+      _desktop = null;
+      // v2.0.1: dispose the old recorder (stop + close its stream) instead of
+      // leaking it; an ignored late event from it can no longer reach the UI.
+      if (old != null) {
+        unawaited(old.dispose().then((_) {}, onError: (_) {}));
+      }
+    }
   }
 
   DesktopPlatformSupport get _support => supportOverride ?? DesktopPlatformSupport.current();
@@ -151,12 +159,16 @@ class AudioCaptureService {
   Future<void> stop() async {
     if (!_running) return;
     _running = false;
-    final desktop = _desktopRecorder;
-    if (desktop != null) {
+    final desktop = _support.isDesktop ? _desktop : null;
+    if (_support.isDesktop) {
+      if (desktop != null) {
+        try {
+          await desktop.stop();
+        } catch (_) {}
+      }
       try {
-        await desktop.stop();
+        await _desktopSub?.cancel();
       } catch (_) {}
-      await _desktopSub?.cancel();
       _desktopSub = null;
       return;
     }

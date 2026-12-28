@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../core/env_compat.dart';
+
 /// Pure-Dart desktop path resolution following the OS conventions
 /// (XDG Base Directory spec on Linux, Known Folders on Windows/macOS).
 ///
@@ -38,7 +40,11 @@ class DesktopPathsResolver {
   bool get isMacOS => os == 'macos';
   bool get isLinux => os == 'linux';
 
-  String get _home => env[isWindows ? 'USERPROFILE' : 'HOME'] ?? env['HOME'] ?? '';
+  /// Case-insensitive on Windows (`UserProfile` vs `USERPROFILE`, `AppData`
+  /// vs `APPDATA`) because Dart's environment map keeps the original casing.
+  String? _env(String key) => EnvCompat.fromMap(env, key, caseInsensitive: isWindows);
+
+  String get _home => _env(isWindows ? 'USERPROFILE' : 'HOME') ?? _env('HOME') ?? _env('USERPROFILE') ?? '';
 
   /// Internal app-data root (before appending `VoiceAccept`):
   /// - Linux: `$XDG_DATA_HOME` or `~/.local/share`
@@ -46,13 +52,13 @@ class DesktopPathsResolver {
   /// - macOS: `~/Library/Application Support`
   String get dataHome {
     if (isWindows) {
-      final appData = env['APPDATA'];
+      final appData = _env('APPDATA');
       if (appData != null && appData.isNotEmpty) return appData;
       if (_home.isNotEmpty) return p.join(_home, 'AppData', 'Roaming');
     } else if (isMacOS) {
       if (_home.isNotEmpty) return p.join(_home, 'Library', 'Application Support');
     } else {
-      final xdg = env['XDG_DATA_HOME'];
+      final xdg = _env('XDG_DATA_HOME');
       if (xdg != null && xdg.isNotEmpty && p.isAbsolute(xdg)) return xdg;
       if (_home.isNotEmpty) return p.join(_home, '.local', 'share');
     }
@@ -61,7 +67,7 @@ class DesktopPathsResolver {
 
   /// XDG config dir (Linux): `$XDG_CONFIG_HOME` or `~/.config`.
   String get _configHome {
-    final xdg = env['XDG_CONFIG_HOME'];
+    final xdg = _env('XDG_CONFIG_HOME');
     if (xdg != null && xdg.isNotEmpty && p.isAbsolute(xdg)) return xdg;
     return _home.isEmpty ? '' : p.join(_home, '.config');
   }

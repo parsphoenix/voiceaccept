@@ -2,13 +2,20 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../core/env_compat.dart';
+
 typedef FileExistsFn = bool Function(String path);
 
 /// Optional command-line tools that give the desktop build real capabilities
 /// without bundling any native libraries into the Android APK:
 ///
-/// - `ffmpeg`: decodes `.mp3/.ogg/.opus/.m4a/.flac/...` into 16 kHz mono PCM
-///   for file transcription and doubles as a live microphone recorder fallback.
+/// - `ffmpeg`: decodes `.mp3/.ogg/.opus/.m4a/.flac/.wma/.webm/...` into
+///   16 kHz mono PCM for file transcription and doubles as a live microphone
+///   recorder fallback. It is also bundled beside the executable by the
+///   Windows/Linux release pipeline (`ffmpeg.exe` / `ffmpeg`).
+/// - `ffprobe`: reads duration / format metadata for playback in History.
+/// - `ffplay`: plays history audio (including mp3/m4a/ogg/opus/flac/webm) on
+///   desktop; bundled together with ffmpeg.
 /// - `whisper-cli` / `whisper` (whisper.cpp): offline transcription against a
 ///   locally selected `.bin` / `.ggml` / Whisper `.gguf` model.
 /// - `arecord` (ALSA, Linux): simple raw-PCM microphone capture.
@@ -17,12 +24,16 @@ typedef FileExistsFn = bool Function(String path);
 /// what to install (or to use Cloud STT / file WAV transcription instead).
 class DesktopToolchain {
   final String? ffmpegPath;
+  final String? ffplayPath;
+  final String? ffprobePath;
   final String? whisperCliPath;
   final String? whisperPath;
   final String? arecordPath;
 
   const DesktopToolchain({
     this.ffmpegPath,
+    this.ffplayPath,
+    this.ffprobePath,
     this.whisperCliPath,
     this.whisperPath,
     this.arecordPath,
@@ -31,6 +42,8 @@ class DesktopToolchain {
   static const DesktopToolchain empty = DesktopToolchain();
 
   bool get hasFfmpeg => ffmpegPath != null;
+  bool get hasFfplay => ffplayPath != null;
+  bool get hasFfprobe => ffprobePath != null;
 
   /// `whisper-cli` (new whisper.cpp) preferred, then legacy `whisper`.
   String? get whisperBinary => whisperCliPath ?? whisperPath;
@@ -38,21 +51,65 @@ class DesktopToolchain {
 
   bool get hasArecord => arecordPath != null;
 
+  /// Directories searched before `PATH`: the bundled executable directory
+  /// (`<exe dir>`), `<exe dir>/bin` and `<exe dir>/tools`, so the release ZIP
+  /// (with a bundled `ffmpeg.exe` next to `voiceaccept.exe`) works on machines
+  /// where the user never installed ffmpeg.
+  static List<String> bundledToolDirectories({String? executablePath}) {
+    final exe = executablePath ?? Platform.resolvedExecutable;
+    final dir = p.dirname(exe);
+    return <String>[
+      dir,
+      p.join(dir, 'bin'),
+      p.join(dir, 'tools'),
+      p.join(dir, '..', 'bin'),
+    ];
+  }
+
   /// Discovers tools on the current process `PATH`.
   ///
-  /// [pathEnv], [windows] and [exists] are injectable for tests.
-  factory DesktopToolchain.detect({String? pathEnv, bool? windows, FileExistsFn? exists}) {
+  /// [pathEnv], [windows], [exists] and [bundledDirectories] are injectable
+  /// for tests. When [pathEnv] is explicitly passed, only that PATH is
+  /// searched (historical test behaviour).
+  factory DesktopToolchain.detect({
+    String? pathEnv,
+    bool? windows,
+    FileExistsFn? exists,
+    List<String>? bundledDirectories,
+    String? executablePath,
+  }) {
     final isWin = windows ?? Platform.isWindows;
-    final env = pathEnv ?? Platform.environment['PATH'] ?? '';
+    final env = pathEnv ?? EnvCompat.get('PATH', windows: isWin) ?? '';
     final check = exists ?? (String path) => File(path).existsSync();
-    String? find(String name) => DesktopCliDetector.findInPath(
-          name,
-          pathEnv: env,
-          windows: isWin,
-          exists: check,
-        );
+    String? find(String name) {
+      String? found = DesktopCliDetector.findInPath(
+        name,
+        pathEnv: env,
+        windows: isWin,
+        exists: check,
+      );
+      if (found != null) return found;
+      final dirs = bundledDirectories ??
+          (pathEnv == null ? bundledToolDirectories(executablePath: executablePath) : null);
+      if (dirs != null) {
+        for (final dir in dirs) {
+          final direct = DesktopCliDetector.findInPath(
+            name,
+            pathEnv: dir,
+            windows: isWin,
+            exists: check,
+            pathSeparator: isWin ? ';' : ':',
+          );
+          if (direct != null) return direct;
+        }
+      }
+      return null;
+    }
+
     return DesktopToolchain(
       ffmpegPath: find('ffmpeg'),
+      ffplayPath: find('ffplay'),
+      ffprobePath: find('ffprobe'),
       whisperCliPath: find('whisper-cli'),
       whisperPath: find('whisper'),
       arecordPath: isWin ? null : find('arecord'),
@@ -62,7 +119,7 @@ class DesktopToolchain {
   /// Short Persian status lines used by the Settings desktop card.
   List<String> get statusLinesFa => [
         hasFfmpeg
-            ? 'ffmpeg: یافت شد — رمزگشایی mp3/ogg/opus/m4a/flac و ضبط جایگزین فعال است'
+            ? 'ffmpeg: یافت شد — رمزگشایی mp3/ogg/opus/m4a/flac/wma/webm و ضبط جایگزین فعال است'
             : 'ffmpeg: پیدا نشد — رمزگشایی فایل‌های غیر WAV و ضبط زنده ممکن نیست (نصب: apt install ffmpeg / winget install ffmpeg)',
         hasWhisperCli
             ? 'whisper.cpp CLI: یافت شد (${p.basename(whisperBinary!)}) — رونویسی آفلاین روی دسکتاپ فعال است'
@@ -110,7 +167,7 @@ class DesktopCliDetector {
       return isExecutable(trimmed) ? trimmed : null;
     }
 
-    final env = pathEnv ?? Platform.environment['PATH'] ?? '';
+    final env = pathEnv ?? EnvCompat.get('PATH', windows: isWin) ?? '';
     final sep = pathSeparator ?? (isWin ? ';' : ':');
     final hasExtension = isWin && p.extension(trimmed).isNotEmpty;
     final names = isWin && !hasExtension

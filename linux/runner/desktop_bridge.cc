@@ -13,17 +13,18 @@
 
 namespace {
 
-constexpr int kPillWidth = 220;
-constexpr int kPillHeight = 52;
+constexpr int kPillWidth = 236;
+constexpr int kPillHeight = 54;
 constexpr double kPi = 3.14159265358979323846;
 
-enum PillState { kPillIdle = 0, kPillListening = 1, kPillTranscribing = 2, kPillPaused = 3 };
+enum PillState { kPillIdle = 0, kPillListening = 1, kPillTranscribing = 2, kPillPaused = 3, kPillDone = 4 };
 
 int parse_pill_state(const char* state) {
   if (state == nullptr) return kPillIdle;
   if (std::strcmp(state, "listening") == 0) return kPillListening;
   if (std::strcmp(state, "transcribing") == 0) return kPillTranscribing;
   if (std::strcmp(state, "paused") == 0) return kPillPaused;
+  if (std::strcmp(state, "done") == 0) return kPillDone;
   return kPillIdle;
 }
 
@@ -102,6 +103,7 @@ gboolean on_pill_draw(GtkWidget* widget, cairo_t* cr, gpointer user_data) {
   const bool active = bridge->state == kPillListening;
   const bool paused = bridge->state == kPillPaused;
   const bool transcribing = bridge->state == kPillTranscribing;
+  const bool done = bridge->state == kPillDone;
 
   // Pulsing status dot.
   const double pulse = 0.5 + 0.5 * std::sin(bridge->phase);
@@ -123,6 +125,11 @@ gboolean on_pill_draw(GtkWidget* widget, cairo_t* cr, gpointer user_data) {
     dot_red = 0.96;
     dot_green = 0.45;
     dot_blue = 0.40;
+  } else if (done) {
+    dot_r = 5.0;
+    dot_red = 0.13;
+    dot_green = 0.83;
+    dot_blue = 0.55;
   }
   // Soft halo.
   cairo_arc(cr, 26.0, h / 2.0, dot_r + 4.0, 0, 2.0 * kPi);
@@ -132,16 +139,48 @@ gboolean on_pill_draw(GtkWidget* widget, cairo_t* cr, gpointer user_data) {
   cairo_set_source_rgba(cr, dot_red, dot_green, dot_blue, dot_alpha);
   cairo_fill(cr);
 
-  // Live RMS waveform bars (14 bars, teal -> blue gradient).
-  const int bars = 14;
+  // Visible status word: REC / ... / II / OK (v2.0.1).
+  const char* label = "";
+  double label_red = 0.6, label_green = 0.66, label_blue = 0.74;
+  if (active) {
+    label = "REC";
+    label_red = 0.13;
+    label_green = 0.83;
+    label_blue = 0.55;
+  } else if (transcribing) {
+    label = "...";
+    label_red = 0.96;
+    label_green = 0.62;
+    label_blue = 0.14;
+  } else if (paused) {
+    label = "II";
+    label_red = 0.96;
+    label_green = 0.45;
+    label_blue = 0.40;
+  } else if (done) {
+    label = "OK";
+    label_red = 0.13;
+    label_green = 0.83;
+    label_blue = 0.55;
+  }
+  if (label[0] != '\0') {
+    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+    cairo_set_font_size(cr, 12.0);
+    cairo_set_source_rgba(cr, label_red, label_green, label_blue, 1.0);
+    cairo_move_to(cr, 42.0, h / 2.0 + 4.0);
+    cairo_show_text(cr, label);
+  }
+
+  // Live RMS waveform bars (11 bars, teal -> blue gradient).
+  const int bars = 11;
   const double bar_w = 5.0;
-  const double gap = 5.0;
+  const double gap = 4.0;
   const double total_w = bars * bar_w + (bars - 1) * gap;
-  const double start_x = 46.0 + (w - 46.0 - 14.0 - total_w) / 2.0;
-  const double max_h = h - 18.0;
+  const double start_x = 96.0 + (w - 96.0 - 8.0 - total_w) / 2.0;
+  const double max_h = h - 20.0;
   for (int i = 0; i < bars; i++) {
     double amp = bridge->level;
-    if (paused || transcribing || bridge->state == kPillIdle) amp = 0.0;
+    if (paused || transcribing || done || bridge->state == kPillIdle) amp = 0.0;
     const double wave = 0.35 + 0.65 * (0.5 + 0.5 * std::sin(static_cast<double>(i) * 0.82 + bridge->phase * 1.8));
     double bar_h = 4.0 + amp * (max_h - 4.0) * wave;
     if (bar_h > max_h) bar_h = max_h;

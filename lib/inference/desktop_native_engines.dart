@@ -226,6 +226,65 @@ class DesktopEngineJson {
   }
 }
 
+/// Safe accessors for native `const char*` returns (nullptr-safe).
+String _safeString(_StringFnDart? fn) {
+  if (fn == null) return '';
+  try {
+    final ptr = fn();
+    return ptr == nullptr ? '' : ptr.toDartString();
+  } catch (_) {
+    return '';
+  }
+}
+
+String? _safeHandleString(_HandleStringFnDart? fn, Pointer<Void> handle) {
+  if (fn == null || handle == nullptr) return null;
+  try {
+    final ptr = fn(handle);
+    return ptr == nullptr ? null : ptr.toDartString();
+  } catch (_) {
+    return null;
+  }
+}
+
+/// TinyASR packs are distributed as `.tzf.gz`; the native loader expects the
+/// raw `.tzf`. Android's Kotlin bridge gunzips once next to the original file;
+/// desktop does the same in Dart (pure `dart:io` GZipCodec, no shell).
+class DesktopTinyAsrFiles {
+  DesktopTinyAsrFiles._();
+
+  static String unpackedPathFor(String path) {
+    final lower = path.toLowerCase();
+    if (!lower.endsWith('.gz') || lower.endsWith('.onnx.gz')) return path;
+    return path.substring(0, path.length - 3);
+  }
+
+  static Future<String> resolvePackPath(String path, {bool Function(String path)? exists}) async {
+    final lower = path.toLowerCase();
+    if (!lower.endsWith('.gz') || lower.endsWith('.onnx.gz')) return path;
+    final target = unpackedPathFor(path);
+    final check = exists ?? (String p) => File(p).existsSync();
+    final source = File(path);
+    final out = File(target);
+    // Reuse an existing unpacked pack if it is at least half the gzip size
+    // (a partial previous attempt is smaller than that and is rebuilt).
+    try {
+      if (check(target)) {
+        final srcLen = await source.length();
+        final outLen = await out.length();
+        if (srcLen > 0 && outLen > srcLen ~/ 2) return target;
+      }
+      await source.openRead().transform(GZipCodec().decoder).pipe(out.openWrite());
+      return target;
+    } catch (e) {
+      throw AppException(
+        'پک فشردهٔ TinyASR (‎.tzf.gz) باز نشد',
+        detail: '$e — $path',
+      );
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // FFI signatures (shared by the three desktop engines)
 // ---------------------------------------------------------------------------
@@ -257,6 +316,24 @@ typedef _TranscribeJsonDart = Pointer<Utf8> Function(
   int,
   double,
   int,
+  int,
+);
+/// v2.0.1: TinyASR and audio.cpp C APIs take FIVE arguments
+/// (`handle, samples, n, language, beam_size`). v2.0.0 reused the 10-argument
+/// whisper signature for them, so `beam_size` received the low 32 bits of the
+/// `prompt` pointer — undefined behaviour on every platform.
+typedef _TranscribeShortNative = Pointer<Utf8> Function(
+  Pointer<Void>,
+  Pointer<Float>,
+  Int32,
+  Pointer<Utf8>,
+  Int32,
+);
+typedef _TranscribeShortDart = Pointer<Utf8> Function(
+  Pointer<Void>,
+  Pointer<Float>,
+  int,
+  Pointer<Utf8>,
   int,
 );
 typedef _StringFnNative = Pointer<Utf8> Function();
@@ -356,7 +433,8 @@ class DesktopWhisperFfiEngine implements InferenceEngine {
       _modelId = model.id;
       _libPath = path;
       try {
-        _info = _systemInfo != null ? _systemInfo!().toDartString() : '';
+        final infoPtr = _systemInfo != null ? _systemInfo!() : nullptr;
+        _info = infoPtr == nullptr ? '' : infoPtr.toDartString();
       } catch (_) {
         _info = '';
       }
@@ -444,7 +522,7 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
   _Init2Dart? _init;
   _FreeDart? _free;
   _HandleStringFnDart? _languagesFn;
-  _TranscribeJsonDart? _transcribeJson;
+  _TranscribeShortDart? _transcribeJson;
   _StringFnDart? _lastError;
   String Function()? _version;
 
@@ -510,7 +588,7 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
         _free = lib.lookupFunction<_FreeNative, _FreeDart>('va_tinyasr_free');
         _languagesFn = lib.lookupFunction<_HandleStringFnNative, _HandleStringFnDart>('va_tinyasr_languages_json');
         _transcribeJson =
-            lib.lookupFunction<_TranscribeJsonNative, _TranscribeJsonDart>('va_tinyasr_transcribe_json');
+            lib.lookupFunction<_TranscribeShortNative, _TranscribeShortDart>('va_tinyasr_transcribe_json');
         _lastError = lib.lookupFunction<_StringFnNative, _StringFnDart>('va_tinyasr_last_error');
         try {
           final v = lib.lookupFunction<Int32 Function(), int Function()>('va_tinyasr_version');
@@ -520,7 +598,8 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
         }
         _lib = lib;
       }
-      final asrPtr = model.path.toNativeUtf8();
+      final modelPath = await DesktopTinyAsrFiles.resolvePackPath(model.path);
+      final asrPtr = modelPath.toNativeUtf8();
       final vadPtr = vad.toNativeUtf8();
       try {
         _handle = _init!(asrPtr, vadPtr, config.threads > 0 ? config.threads : 4);
@@ -529,14 +608,14 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
         malloc.free(vadPtr);
       }
       if (_handle == nullptr) {
-        final err = _lastError != null ? _lastError!().toDartString() : '';
+        final err = _safeString(_lastError);
         throw AppException(
           'بارگذاری مدل TinyASR در موتور بومی دسکتاپ ناموفق بود',
           detail: err.isNotEmpty ? err : model.path,
         );
       }
       _modelId = model.id;
-      final langJson = _languagesFn != null ? _languagesFn!(_handle).toDartString() : '[]';
+      final langJson = _safeHandleString(_languagesFn, _handle) ?? '[]';
       _languages = DesktopEngineJson.parseLanguageList(langJson);
       _info = 'TinyASR ${_version != null ? _version!() : ''} · زبان‌ها: ${_languages.join(', ')}';
     } on AppException {
@@ -568,13 +647,12 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
     final n = samples.length;
     final buf = malloc<Float>(n);
     final langPtr = resolved.toNativeUtf8();
-    final emptyPrompt = ''.toNativeUtf8();
     try {
       for (var i = 0; i < n; i++) {
         buf[i] = samples[i];
       }
-      final beams = config.live ? 1 : (config.beamSize <= 0 ? 1 : config.beamSize);
-      final outPtr = _transcribeJson!(_handle, buf, n, langPtr, emptyPrompt, beams, 0, 0, 0, 0);
+      final beams = config.live ? 1 : (config.beamSize <= 0 ? 1 : config.beamSize > 16 ? 16 : config.beamSize);
+      final outPtr = _transcribeJson!(_handle, buf, n, langPtr, beams);
       stopwatch.stop();
       final json = outPtr == nullptr ? '{}' : outPtr.toDartString();
       final parsed = DesktopEngineJson.parseTinyAsr(json, fallbackLanguage: resolved);
@@ -591,7 +669,6 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
     } finally {
       malloc.free(buf);
       malloc.free(langPtr);
-      malloc.free(emptyPrompt);
     }
   }
 
@@ -619,7 +696,7 @@ class DesktopAudioCppFfiEngine implements InferenceEngine {
   _InitDart? _init;
   _FreeDart? _free;
   _HandleStringFnDart? _languagesFn;
-  _TranscribeJsonDart? _transcribeJson;
+  _TranscribeShortDart? _transcribeJson;
   _StringFnDart? _lastError;
   String Function()? _version;
 
@@ -676,7 +753,7 @@ class DesktopAudioCppFfiEngine implements InferenceEngine {
         _free = lib.lookupFunction<_FreeNative, _FreeDart>('va_audiocpp_free');
         _languagesFn = lib.lookupFunction<_HandleStringFnNative, _HandleStringFnDart>('va_audiocpp_languages_json');
         _transcribeJson =
-            lib.lookupFunction<_TranscribeJsonNative, _TranscribeJsonDart>('va_audiocpp_transcribe_json');
+            lib.lookupFunction<_TranscribeShortNative, _TranscribeShortDart>('va_audiocpp_transcribe_json');
         _lastError = lib.lookupFunction<_StringFnNative, _StringFnDart>('va_audiocpp_last_error');
         try {
           final v = lib.lookupFunction<_StringFnNative, _StringFnDart>('va_audiocpp_version');
@@ -693,14 +770,14 @@ class DesktopAudioCppFfiEngine implements InferenceEngine {
         malloc.free(modelPtr);
       }
       if (_handle == nullptr) {
-        final err = _lastError != null ? _lastError!().toDartString() : '';
+        final err = _safeString(_lastError);
         throw AppException(
           'بارگذاری مدل TinyASR GGUF در موتور audio.cpp دسکتاپ ناموفق بود',
           detail: err.isNotEmpty ? err : model.path,
         );
       }
       _modelId = model.id;
-      final langJson = _languagesFn != null ? _languagesFn!(_handle).toDartString() : '[]';
+      final langJson = _safeHandleString(_languagesFn, _handle) ?? '[]';
       _languages = DesktopEngineJson.parseLanguageList(langJson);
       _info = 'audio.cpp ${_version != null ? _version!() : ''} · زبان‌ها: ${_languages.join(', ')}';
     } on AppException {
@@ -732,13 +809,12 @@ class DesktopAudioCppFfiEngine implements InferenceEngine {
     final n = samples.length;
     final buf = malloc<Float>(n);
     final langPtr = resolved.toNativeUtf8();
-    final emptyPrompt = ''.toNativeUtf8();
     try {
       for (var i = 0; i < n; i++) {
         buf[i] = samples[i];
       }
-      final beams = config.live ? 1 : (config.beamSize <= 0 ? 1 : config.beamSize);
-      final outPtr = _transcribeJson!(_handle, buf, n, langPtr, emptyPrompt, beams, 0, 0, 0, 0);
+      final beams = config.live ? 1 : (config.beamSize <= 0 ? 1 : config.beamSize > 16 ? 16 : config.beamSize);
+      final outPtr = _transcribeJson!(_handle, buf, n, langPtr, beams);
       stopwatch.stop();
       final json = outPtr == nullptr ? '{}' : outPtr.toDartString();
       final parsed = DesktopEngineJson.parseAudioCpp(json, fallbackLanguage: resolved);
@@ -755,7 +831,6 @@ class DesktopAudioCppFfiEngine implements InferenceEngine {
     } finally {
       malloc.free(buf);
       malloc.free(langPtr);
-      malloc.free(emptyPrompt);
     }
   }
 

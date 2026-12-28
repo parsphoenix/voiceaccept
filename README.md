@@ -9,14 +9,14 @@
 
 <p align="center">
   <a href="https://github.com/parsphoenix/voiceaccept/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/parsphoenix/voiceaccept?label=release&color=0EA5E9"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-2.0.0%2B14-22C55E">
+  <img alt="Version" src="https://img.shields.io/badge/version-2.0.1%2B15-22C55E">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%207%2B%20%7C%20Linux%20%7C%20Windows-0EA5E9">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50.4-02569B?logo=flutter&logoColor=white">
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.14.4-0175C2?logo=dart&logoColor=white">
 </p>
 
 <p align="center">
-  <a href="https://github.com/parsphoenix/voiceaccept/releases/tag/v1.8.0"><b>⬇️ دانلود v1.8.0</b></a> ·
+  <a href="https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.1"><b>⬇️ دانلود v2.0.1</b></a> ·
   <a href="https://github.com/parsphoenix/voiceaccept/releases">ریلیزها</a> ·
   <a href="#-ساخت-از-سورس">ساخت از سورس</a> ·
   <a href="#-مجوزها-و-اعتبارها">مجوزها</a>
@@ -82,7 +82,7 @@
 
 ## 📦 دانلود و نصب
 
-آخرین نسخهٔ منتشرشده (APK): **[v1.8.0 (build 12)](https://github.com/parsphoenix/voiceaccept/releases/tag/v1.8.0)** — سورس شاخهٔ `main` روی نسخهٔ **2.0.0 (build 14)** است: دسکتاپ کامل ویندوز/لینوکس + رمزنگاری و کنترل حافظهٔ صدا در همهٔ پلتفرم‌ها (Android/Linux/Windows).
+آخرین نسخه: **[v2.0.1 (build 15)](https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.1)** — سه پلتفرم: **Android APK**، **Windows x64** و **Linux x64** + به‌روزرسانی داخل برنامه در هر سه پلتفرم. (اگر فایل ویندوز/لینوکس در صفحهٔ ریلیز نبود، گردش‌کار `build-desktop.yml` با فایل `docs/voiceaccept-build-desktop-v3.yml` باید یک بار اجرا شود — بخش «v2.0.1» را ببینید.)
 
 | فایل | پلتفرم | توضیح |
 |---|---|---|
@@ -98,6 +98,54 @@
 **نصب:** فایل APK را روی گوشی اندروید ۷ به بالا باز کنید و اجازهٔ نصب از منابع ناشناس را بدهید. این APK با کلید **debug** قالب Flutter امضا شده و مناسب نصب مستقیم (sideload) است؛ برای انتشار در Google Play باید با کلید release خودتان امضا شود.
 
 > 🖥️ **دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0:** پایگاه‌دادهٔ SQLite واقعی، رونویسی ابری و رونویسی فایل (WAV و با ffmpeg: mp3/ogg/opus/m4a/flac)، رونویسی آفلاین با `whisper-cli`، ضبط زنده با `arecord`/`ffmpeg`، خروجی TXT/MD/SRT/DOCX/PDF در `Downloads/VoiceAccept` و رابط واکنش‌گرا اکنون روی دسکتاپ کار می‌کنند. کیبورد IME، حباب شناور، کاشی Quick Settings، سرویس Accessibility و موتورهای JNI اندروید همچنان **فقط اندروید** هستند و در دسکتاپ به‌صورت برچسب «فقط اندروید» نمایش داده می‌شوند — جزئیات کامل و صادقانه در بخش «🖥️ دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0» آمده است.
+
+## 🆕 تغییرات برجستهٔ نسخهٔ 2.0.1 (build 15)
+
+هدف این نسخه رفع پنج ایرادی است که پارس گرند روی ویندوز گزارش کرد، به‌علاوهٔ **به‌روزرسانی خودکار داخل برنامه در هر سه پلتفرم** و ریلیز هر سه پلتفرم (Android + Windows + Linux).
+
+### ۱) رفع کرش لحظهٔ باز شدن میکروفن (ویندوز-اول)
+- **ریشه‌های واقعی پیدا و رفع شدند:** جست‌وجوی متغیر محیطی روی ویندوز حساس به بزرگی/کوچکی حرف بود (`PATH` در برابر `Path`، `APPDATA` در برابر `AppData`) و ffmpeg/whisper-cli/پوشهٔ داده پیدا نمی‌شد — حالا `EnvCompat` همه‌جا این متغیرها را غیرحساس می‌خواند.
+- **`DesktopMicRecorder` کاملاً دفاعی شد:** `-nostdin` در ffmpeg (جلوگیری از قفل‌شدن روی ورودی استاندارد)، بستن فوری `stdin`، مدیریت `onError` همهٔ جریان‌ها، `onError` روی `exitCode`، شمارهٔ اجرا (`_runId`) تا خروج دیرهنگام یک پردازش قدیمی وضعیت ضبط جدید را خراب نکند (سریع start/stop/start)، `Pcm16Packetizer` ضدخطا (بایت فرد/زباله هرگز استثنا نمی‌دهد)، `dispose` بی‌اثر در فراخوانی دوباره، و پیام فارسی روشن به‌جای کرش در همهٔ حالت‌ها (خروج غیرصفر، خطای جریان، نبود دستگاه، نبود ffmpeg).
+- **پروسهٔ تشخیص دستگاه DirectShow** با timeout، `-nostdin`، بستن stdin و مدیریت خطا مقاوم شد.
+- **امضای FFI اشتباه TinyASR و audio.cpp رفع شد:** کد v2.0.0 تابع رونویسی ۵ پارامتری این موتورها را با امضای ۱۰ پارامتری whisper صدا می‌زد (پارامتر `beam_size` بیت‌های پایین اشاره‌گر `prompt` را می‌گرفت — رفتار تعریف‌نشده). حالا هر سه موتور امضای دقیق خودشان را دارند و همهٔ خروجی‌های `const char*` قبل از خواندن بررسی `nullptr` می‌شوند.
+- **تست‌های رگرسیون واقعی:** stdout خالی/زباله، خروج غیرصفر، دستگاه/ffmpeg غایب، start/stop سریع، dispose دوباره و خطای جریان — همه با پردازش شبیه‌سازی‌شده تست می‌شوند.
+
+### ۲) TinyASR روی ویندوز و لینوکس + پشتیبانی مدل‌ها
+- **چرا در v2.0.0 فعال نبود؟** بستهٔ ویندوز v2.0.0 فقط `voiceaudiocpp.dll` را داشت؛ **`voicewhisper.dll` و `voicetinyasr.dll` اصلاً ساخته نشده بودند** و CI به‌خاطر `continue-on-error` و پیام `WARN` اسکریپت PowerShell بی‌صدا موفق اعلام شده بود:
+  - `voicewhisper.dll`: نمادهای `whisper_aneforge_*` لینک نمی‌شدند → فایل `whisper-aneforge.cpp` به `desktop/native/CMakeLists.txt` اضافه شد.
+  - `voicetinyasr.dll`: کتابخانهٔ استاتیک Rust به کتابخانه‌های سیستمی ویندوز نیاز داشت (`ws2_32 ntdll userenv bcrypt advapi32 ole32 shell32 synchronization`) → به CMake اضافه شد.
+  - اسکریپت‌های `tool/build_desktop_engines.ps1` و `.sh` حالا کد خروج هر دستور cmake/cargo را بررسی می‌کنند و نبود خروجی whisper/TinyASR را **با خطا متوقف** می‌کنند (audio.cpp اختیاری می‌ماند).
+- **بستهٔ ویندوز/لینوکس باید هر دو کتابخانه را داشته باشد:** گردش‌کار v3 یک مرحلهٔ «Verify» دارد که نبود `voicewhisper`/`voicetinyasr` را با خطای صریح متوقف می‌کند.
+- **خودآزمایی واقعی موتورها:** `DesktopEngineSelfCheck` هر کتابخانه را با `DynamicLibrary.open` باز می‌کند، نمادهایی که برنامه صدا می‌زند را resolve می‌کند و نسخه/اطلاعات سیستمی را می‌خواند. نتیجه در **تنظیمات ← «موتورهای آفلاین دسکتاپ (خودآزمایی واقعی)»** و در لاگ شروع برنامه دیده می‌شود (فعال/بارگذاری‌نشد/بسته‌بندی‌نشده + متن دقیق خطا).
+- **پشتیبانی چند مدل:** TinyASR (`.tzf`/`.tzf.gz`)، Whisper (`.bin`/`.ggml`/`.gguf`) و TinyASR GGUF (audio.cpp) از طریق «مرکز مدل ← افزودن مدل از فایل» قابل انتخاب‌اند؛ برای TinyASR دسکتاپ، فایل `.tzf.gz` یک بار در Dart باز می‌شود (مثل اندروید). پک فارسی **Lombalo (`en-fa.tzf`)** از قبل در پک‌های منتخب هست و مدل تشخیص زبان **tinylid** (`assets/models/tinylid.bin`) و **Silero VAD** همراه بستهٔ دسکتاپ بسته‌بندی می‌شوند. سیاست مدل دسکتاپ حالا TinyASR/audio.cpp را وقتی کتابخانه‌شان واقعاً موجود است می‌پذیرد.
+
+### ۳) همهٔ فرمت‌های صوتی روی ویندوز (هم‌تراز با اندروید)
+- **تشخیص فرمت و رمزگشایی:** `wav` با کدک داخلی Dart و `mp3، m4a/mp4/aac، ogg/oga/opus، flac، wma/asf، webm/mka/mkv، mov/3gp، amr، aiff، caf` با `ffmpeg` — همراه تشخیص از روی هدر فایل وقتی پسوند ندارد (RIFF/WAVE، ID3/MPEG، OggS، fLaC، ftyp، EBML، ASF، AMR).
+- **ffmpeg همراه برنامه:** گردش‌کار v3 روی ویندوز `ffmpeg.exe` + `ffplay.exe` + `ffprobe.exe` را از بیلد Gyan کنار `voiceaccept.exe` می‌گذارد و روی لینوکس بیلد استاتیک `ffmpeg`/`ffplay`/`ffprobe` را داخل بسته می‌گذارد. `DesktopToolchain` اول کنار فایل اجرایی (و `bin/`، `tools/`) و بعد `PATH` را می‌گردد. اگر نبود، پیام فارسی با راهنمای نصب نشان داده می‌شود.
+- **پخش صدای تاریخچه روی دسکتاپ (جدید):** `DesktopAudioPlayer` با `ffplay -nodisp -autoexit` و مدت‌زمان از `ffprobe` (یا هدر WAV) — پخش/توقف/جابه‌جایی نوار پیشرفت/کارائوکه در لینوکس و ویندوز برای همان فرمت‌ها کار می‌کند.
+
+### ۴) میان‌بر دسکتاپ ویندوز واقعاً کار می‌کند
+- کد COM (`IShellLinkW` + `IPersistFile`) حالا `CoInitializeEx` را خودش هماهنگ می‌کند، `SetArguments("")`، `SetShowCmd(SW_SHOWNORMAL)`، `SetWorkingDirectory` و `SetIconLocation` را تنظیم می‌کند، **بعد از ذخیره فایل `.lnk` را دوباره باز می‌خواند و `GetPath` را با `Platform.resolvedExecutable` مقایسه می‌کند** و در صورت خطا کد دقیق `HRESULT` را برمی‌گرداند. نتیجه (`ok`، پیام فنی، مسیرهای ساخته‌شدهٔ دسکتاپ و منوی Start) در تنظیمات نمایش داده می‌شود.
+- بیلد ویندوز (`flutter build windows --release`) runner را کامپایل می‌کند؛ خطای کامپایل دیگر بی‌صدا نیست و مرحلهٔ Verify نبود `voiceaccept.exe`/`voiceaccept_updater.exe`/DLLها را با خطا متوقف می‌کند.
+
+### ۵) حباب شناور ویندوز با هات‌کیف سراسری + وضعیت زنده
+- پنجرهٔ بومی `236×54` بدون کادر، همیشه‌روی‌تصویر و **بدون گرفتن فوکوس** (`WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED`) — تزریق متن در فیلد فعال بدون مزاحمت انجام می‌شود.
+- **با فشردن هات‌کیف، حباب فوراً ظاهر می‌شود** (حتی پیش از بارگذاری مدل)، موج زندهٔ RMS را از سطح واقعی صدا نشان می‌دهد، نقطهٔ ضربان‌دار + **برچسب وضعیت `REC` / `...` / `II` / `OK`** دارد (ضبط / رونویسی / مکث / انجام شد)، با کلیک توقف می‌شود، با کشیدن جابه‌جا می‌شود و **موقعیت کشیده‌شده به خاطر سپرده می‌شود** (و در محدودهٔ کارِ نمایشگر فعلی نگه داشته می‌شود).
+- همان حالت‌ها (`listening/paused/transcribing/done`) در حباب GTK لینوکس هم پیاده شدند؛ `postMessage`/کالبک `onGlobalHotkey` → Dart → `pillShow`/`pillUpdate`/`pillHide`.
+- یادآوری صادقانه: هات‌کیف سراسری در X11 جواب می‌دهد؛ در Wayland امنیتی اجازهٔ `XGrabKey` نیست و باید میان‌بر `voiceaccept --toggle-dictation` را در تنظیمات سیستم تعریف کرد.
+
+### ۶) به‌روزرسانی خودکار داخل برنامه (Android + Windows + Linux) — جدید
+- **بررسی:** `GET https://api.github.com/repos/parsphoenix/voiceaccept/releases/latest` (UTF-8، timeout ۱۲ ثانیه، پاسخ ناموفق/آفلاین = پیام صادقانه و بدون کرش)، مقایسهٔ SemVer (`v2.0.1` با `2.0.1+15` برابر است؛ `v2.0.2` جدیدتر)، ذخیرهٔ نتیجه در `update_check.json`.
+- **کارت «به‌روزرسانی برنامه» در تنظیمات:** نسخهٔ فعلی، آخرین نسخه، تاریخ انتشار، توضیحات نسخه، نام و حجم فایل مناسب دستگاه، نوار پیشرفت دانلود، SHA-256 تأییدشده، وضعیت (بررسی/دانلود/تأیید/آماده/اعمال‌شده/ناموفق با متن دقیق خطا)، دکمهٔ «بررسی به‌روزرسانی»، کلید «بررسی خودکار در شروع برنامه» (پیش‌فرض روشن) و کلید «به‌روزرسانی خودکار (دانلود، تأیید و نصب)» (پیش‌فرض روشن) + دکمهٔ «دانلود و نصب» / «اجرای به‌روزرسانی».
+- **دانلود + تأیید امن:** دانلود جریانی با نوار پیشرفت، بررسی اندازه، و **تطبیق SHA-256 با `SHA256SUMS.txt` ریلیز**؛ در عدم تطابق یا نبود فایل checksum، فایل حذف می‌شود و هیچ چیز اعمال نمی‌شود. (گردش‌کار v3 هش APK اندرویدِ پیوست‌شده را هم داخل `SHA256SUMS.txt` قرار می‌دهد.)
+- **اعمال هر پلتفرم:**
+  - **اندروید:** APK تأییدشده با `FileProvider content://` و `Intent.ACTION_VIEW` (`application/vnd.android.package-archive`) به نصب‌کنندهٔ سیستم داده می‌شود؛ مجوز `REQUEST_INSTALL_PACKAGES` اضافه شد (تنها تغییر Android در این نسخه). **صادقانه: اندروید همیشه پنجرهٔ «نصب/به‌روزرسانی» خودش را نشان می‌دهد و یک برنامهٔ sideload بدون root نمی‌تواند آن را دور بزند** — ولی دیگر نیازی به مرورگر و دانلود دستی نیست. اگر اجازهٔ «نصب برنامه‌های ناشناس» روشن نباشد، صفحهٔ تنظیمات مربوطه باز و پیام داده می‌شود.
+  - **ویندوز:** ZIP در پوشهٔ staging باز می‌شود (ضد Zip-Slip) و **به‌روزرسان بومی `voiceaccept_updater.exe`** (که در `windows/updater/updater_main.cpp` ساخته و کنار `voiceaccept.exe` بسته‌بندی می‌شود) اجرا می‌شود؛ این ابزار Win32 خالص است (بدون PowerShell/`.bat`/`.cmd`)، صبر می‌کند `voiceaccept.exe` ببندد، فایل‌ها را با تلاش دوباره جایگزین و برنامه را دوباره اجرا می‌کند. اگر فایل به‌روزرسان نبود، خطای روشن با مسیر بستهٔ آماده داده می‌شود.
+  - **لینوکس:** `tar.gz` در staging باز و پوشهٔ نصب جایگزین (با پشتیبان و بازگردانی در خطا) سپس اجرای نسخهٔ جدید و بستن نسخهٔ قبلی؛ اگر پوشهٔ نصب قابل نوشتن نباشد، نسخهٔ جدید در `~/.local/share/VoiceAccept-bin` نصب و پیام روشن داده می‌شود (این مسیر عمداً جدا از پوشهٔ دادهٔ برنامه `~/.local/share/VoiceAccept` است تا داده‌ها قاطی نشوند).
+- **آنچه تست نشده:** اعمال واقعی روی ویندوز/لینوکس/اندرویدِ واقعی در این محیط بدون کامپایلر ویندوز/GTK و بدون دستگاه اندروید قابل اجرا نبود؛ منطق SemVer/انتخاب فایل/چک‌سام/استخراج/جایگزینی/کنترلر با تست‌های واحد واقعی پوشش داده شده و بیلد بومی باید در Actions یا دستگاه کاربر تأیید شود.
+
+### گردش‌کار ساخت دسکتاپ v2.0.1
+فایل به‌روز شده در [`docs/voiceaccept-build-desktop-v3.yml`](docs/voiceaccept-build-desktop-v3.yml) و `/workspace/downloads/voiceaccept-build-desktop-v3.yml` است (تفاوت‌ها خط‌به‌خط در `docs/V201_WORKFLOW_DIFF.md`). چون توکن برنامهٔ Pickle مجوز `workflows` ندارد، `.github/workflows/build-desktop.yml` دست‌نخورده مانده و باید یک بار محتوای v3 را در گیت‌هاب جایگزین و `Build Desktop v3` را روی تگ `v2.0.1` اجرا کنید.
 
 ## 🆕 تغییرات برجستهٔ نسخهٔ 2.0.0 (build 14)
 
@@ -220,7 +268,7 @@ flutter build apk --release --target-platform android-arm64,android-arm
 
 ### Linux / Windows (دسکتاپ)
 
-> ✅ **وضعیت نسخهٔ 2.0.0:** منطق Dart همهٔ موارد بالا (رمزنگاری VAAU1، حذف صدا، پاک‌سازی زمان‌محور، میان‌بر، میکروفن، تزریق متن، FFI و چیدمان ۴۲۰×۸۴۰) با ۴۳۵ تست (شامل SQLite واقعی) تأیید شده است. کد بومی runnerها (لینوکس GTK/X11 و ویندوز Win32/COM) و کتابخانه‌های FFI باید با `flutter build linux/windows --release` و `tool/build_desktop_engines.*` کامپایل شوند؛ در محیط توسعهٔ بدون GTK/کامپایلر ویندوز، بیلد بومی و امضای Authenticode قابل تأیید نبوده و به گردش‌کار `docs/voiceaccept-build-desktop-v2.yml` واگذار شده است.
+> ✅ **وضعیت نسخهٔ 2.0.1:** منطق Dart (به‌روزرسانی خودکار، رمزگشایی/پخش همهٔ فرمت‌ها، رفع کرش ضبط، خودآزمایی موتورها، امضای درست FFI، سیاست مدل، میان‌بر و حباب) با ۴۷۹ تست تأیید شده است. کد بومی runnerها (لینوکس GTK/X11 و ویندوز Win32/COM + `voiceaccept_updater.exe`)، کتابخانه‌های FFI (`voicewhisper`/`voicetinyasr`/`voiceaudiocpp`) و باندل `voiceaccept-build-desktop-v3.yml` باید در GitHub Actions (یا سیستم دارای GTK/Visual Studio) کامپایل شوند؛ در محیط توسعهٔ بدون کامپایلر C++/GTK/ویندوز، بیلد بومی و امضای Authenticode قابل تأیید نبوده و به گردش‌کار `docs/voiceaccept-build-desktop-v3.yml` واگذار شده است.
 
 ```bash
 # کتابخانه‌های موتور دسکتاپ (اختیاری اما توصیه‌شده)

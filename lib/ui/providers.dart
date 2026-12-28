@@ -1238,11 +1238,11 @@ class DictationController extends Notifier<DictationState> {
     // bundled beside the executable.
     final desktopSupport = ref.read(platformSupportProvider);
     if (desktopSupport.isDesktop) {
+      // v2.0.1: TinyASR (.tzf/.tzf.gz) and audio.cpp (TinyASR GGUF) run on
+      // desktop when their bundled FFI library is actually present & loadable.
       final libs = DesktopEngineLibraries.detect();
-      final ffRuntime = model.runtime == ModelRuntime.tinyAsr.name && libs.hasTinyAsr ||
-          model.runtime == ModelRuntime.audioCpp.name && libs.hasAudioCpp;
-      final desktopRejection = DesktopModelPolicy.rejectionFa(model, desktopSupport);
-      if (desktopRejection != null && !ffRuntime) {
+      final desktopRejection = DesktopModelPolicy.rejectionFa(model, desktopSupport, libraries: libs);
+      if (desktopRejection != null) {
         _fail(desktopRejection);
         return false;
       }
