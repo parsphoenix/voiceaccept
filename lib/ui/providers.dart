@@ -155,6 +155,19 @@ class StudioModeNotifier extends Notifier<StudioMode> {
 
 final studioModeProvider = NotifierProvider<StudioModeNotifier, StudioMode>(StudioModeNotifier.new);
 
+/// v2.1.0: selected bottom dock tab (0 دیکته، 1 مدل‌ها، 2 تاریخچه، 3 واژه‌نامه،
+/// 4 تنظیمات). The tray menu «تنظیمات» switches to tab 4 through this.
+class ShellTabNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void set(int index) {
+    state = index.clamp(0, 4);
+  }
+}
+
+final shellTabProvider = NotifierProvider<ShellTabNotifier, int>(ShellTabNotifier.new);
+
 // ---------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------

@@ -655,6 +655,33 @@ class AppSettings {
   /// Shows the native always-on-top floating pill while dictating (desktop).
   final bool desktopPillEnabled;
 
+  // v2.1.0: desktop dictation refinements.
+  /// Global hotkey behaviour: `toggle` (press to start, press again to stop) or
+  /// `pushToTalk` (hold to talk, release to stop). Default `toggle`.
+  final String desktopHotkeyMode;
+
+  /// When the transcript is typed into the active field on desktop:
+  /// `end` (insert the full text after recording stops) or `live` (type the
+  /// appended text pieces while speaking). Default `end`.
+  final String desktopTypingMode;
+
+  /// Seconds the floating capsule stays visible after recording stops
+  /// (`done` state); default 10 seconds (clamped 1..300).
+  final int desktopPillAutoHideSeconds;
+
+  /// Launch VoiceAccept automatically with Windows/Linux desktop session
+  /// (HKCU Run key on Windows, XDG autostart file on Linux). Default OFF.
+  final bool desktopStartWithWindows;
+
+  /// v2.1.0: optional continuous listening wake-word mode (desktop).
+  /// Default OFF; when enabled and a local model is ready, hearing the wake
+  /// phrase starts recording + dictation automatically.
+  final bool wakeWordEnabled;
+
+  /// Wake phrase (default `voice accept`). Persian «ویس اکسپت» is accepted as
+  /// an equivalent alias for the default phrase.
+  final String wakeWordPhrase;
+
   // v2.0.1: in-app auto-update (Android / Windows / Linux).
   /// Checks GitHub Releases on startup (non-blocking, silent when offline).
   final bool updateCheckOnStartup;
@@ -732,6 +759,12 @@ class AppSettings {
     this.desktopHotkey = 'Ctrl+Shift+Space',
     this.desktopHotkeyEnabled = true,
     this.desktopPillEnabled = true,
+    this.desktopHotkeyMode = 'toggle',
+    this.desktopTypingMode = 'end',
+    this.desktopPillAutoHideSeconds = 10,
+    this.desktopStartWithWindows = false,
+    this.wakeWordEnabled = false,
+    this.wakeWordPhrase = 'voice accept',
     this.updateCheckOnStartup = true,
     this.updateAutoApply = true,
     this.editorFontSize = 'medium',
@@ -803,6 +836,12 @@ class AppSettings {
     String? desktopHotkey,
     bool? desktopHotkeyEnabled,
     bool? desktopPillEnabled,
+    String? desktopHotkeyMode,
+    String? desktopTypingMode,
+    int? desktopPillAutoHideSeconds,
+    bool? desktopStartWithWindows,
+    bool? wakeWordEnabled,
+    String? wakeWordPhrase,
     bool? updateCheckOnStartup,
     bool? updateAutoApply,
     String? editorFontSize,
@@ -874,6 +913,15 @@ class AppSettings {
       desktopHotkey: desktopHotkey ?? this.desktopHotkey,
       desktopHotkeyEnabled: desktopHotkeyEnabled ?? this.desktopHotkeyEnabled,
       desktopPillEnabled: desktopPillEnabled ?? this.desktopPillEnabled,
+      desktopHotkeyMode: desktopHotkeyMode ?? this.desktopHotkeyMode,
+      desktopTypingMode: desktopTypingMode ?? this.desktopTypingMode,
+      desktopPillAutoHideSeconds:
+          (desktopPillAutoHideSeconds ?? this.desktopPillAutoHideSeconds).clamp(1, 300),
+      desktopStartWithWindows: desktopStartWithWindows ?? this.desktopStartWithWindows,
+      wakeWordEnabled: wakeWordEnabled ?? this.wakeWordEnabled,
+      wakeWordPhrase: (wakeWordPhrase ?? this.wakeWordPhrase).trim().isEmpty
+          ? this.wakeWordPhrase
+          : (wakeWordPhrase ?? this.wakeWordPhrase).trim(),
       updateCheckOnStartup: updateCheckOnStartup ?? this.updateCheckOnStartup,
       updateAutoApply: updateAutoApply ?? this.updateAutoApply,
       editorFontSize: editorFontSize ?? this.editorFontSize,
@@ -946,6 +994,12 @@ class AppSettings {
         'desktopHotkey': desktopHotkey,
         'desktopHotkeyEnabled': desktopHotkeyEnabled,
         'desktopPillEnabled': desktopPillEnabled,
+        'desktopHotkeyMode': desktopHotkeyMode,
+        'desktopTypingMode': desktopTypingMode,
+        'desktopPillAutoHideSeconds': desktopPillAutoHideSeconds,
+        'desktopStartWithWindows': desktopStartWithWindows,
+        'wakeWordEnabled': wakeWordEnabled,
+        'wakeWordPhrase': wakeWordPhrase,
         'updateCheckOnStartup': updateCheckOnStartup,
         'updateAutoApply': updateAutoApply,
         'editorFontSize': editorFontSize,
@@ -1049,6 +1103,18 @@ class AppSettings {
           : _str(json['desktopHotkey'], d.desktopHotkey),
       desktopHotkeyEnabled: _bool(json['desktopHotkeyEnabled'], d.desktopHotkeyEnabled),
       desktopPillEnabled: _bool(json['desktopPillEnabled'], d.desktopPillEnabled),
+      desktopHotkeyMode: _enumValue(
+          json['desktopHotkeyMode'], const ['toggle', 'pushToTalk'], d.desktopHotkeyMode),
+      desktopTypingMode: _enumValue(
+          json['desktopTypingMode'], const ['end', 'live'], d.desktopTypingMode),
+      desktopPillAutoHideSeconds:
+          _int(json['desktopPillAutoHideSeconds'], d.desktopPillAutoHideSeconds).clamp(1, 300),
+      desktopStartWithWindows:
+          _bool(json['desktopStartWithWindows'], d.desktopStartWithWindows),
+      wakeWordEnabled: _bool(json['wakeWordEnabled'], d.wakeWordEnabled),
+      wakeWordPhrase: _str(json['wakeWordPhrase'], d.wakeWordPhrase).trim().isEmpty
+          ? d.wakeWordPhrase
+          : _str(json['wakeWordPhrase'], d.wakeWordPhrase).trim(),
       updateCheckOnStartup: _bool(json['updateCheckOnStartup'], d.updateCheckOnStartup),
       updateAutoApply: _bool(json['updateAutoApply'], d.updateAutoApply),
       editorFontSize: _enumValue(
@@ -1144,6 +1210,12 @@ class AppSettings {
           desktopHotkey: d.desktopHotkey,
           desktopHotkeyEnabled: d.desktopHotkeyEnabled,
           desktopPillEnabled: d.desktopPillEnabled,
+          desktopHotkeyMode: d.desktopHotkeyMode,
+          desktopTypingMode: d.desktopTypingMode,
+          desktopPillAutoHideSeconds: d.desktopPillAutoHideSeconds,
+          desktopStartWithWindows: d.desktopStartWithWindows,
+          wakeWordEnabled: d.wakeWordEnabled,
+          wakeWordPhrase: d.wakeWordPhrase,
         );
     }
   }

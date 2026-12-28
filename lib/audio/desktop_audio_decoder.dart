@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+import '../system_integration/desktop_integration.dart';
 import '../system_integration/desktop_tools.dart';
 import 'wav_codec.dart';
 
@@ -183,6 +184,9 @@ class DesktopAudioFormat {
 class DesktopAudioDecoder {
   DesktopAudioDecoder._();
 
+  /// Test hook for the Windows Media Foundation decoder (`decodeAudioNative`).
+  static Future<Map<String, Object?>> Function(String path)? windowsNativeDecoderOverride;
+
   /// ffmpeg arguments used to decode [path] into raw float32 mono 16 kHz PCM.
   static List<String> ffmpegDecodeArgs(String path) => [
         '-nostdin',
@@ -226,10 +230,33 @@ class DesktopAudioDecoder {
       );
     }
 
+    // v2.1.0: Windows native decode through Windows Media Foundation
+    // (mp3/m4a/aac/wma/wav/flac and whatever codecs Windows 10 supports, e.g.
+    // ogg/opus with Web Media Extensions). No ffmpeg installation needed.
+    String? nativeDecodeError;
+    if (Platform.isWindows) {
+      try {
+        final decoder = windowsNativeDecoderOverride ?? DesktopNativeBridge.decodeAudioNative;
+        final map = await decoder(path);
+        final decoded = decodeWindowsNativeMap(map, displayName);
+        if (decoded != null) return decoded;
+        nativeDecodeError = (map['error'] ?? 'empty_result').toString();
+      } catch (e) {
+        nativeDecodeError = '$e';
+      }
+    }
+
     final tools = toolchain ?? DesktopToolchain.detect();
     final ffmpeg = tools.ffmpegPath;
     if (ffmpeg == null) {
       final ext = p.extension(displayName).toLowerCase();
+      if (nativeDecodeError != null) {
+        throw DesktopAudioDecodeException(
+          'رمزگشایی ${ext.isEmpty ? 'این فایل' : ext} با Media Foundation ویندوز ناموفق بود',
+          detail: 'خطای دیکودر بومی: $nativeDecodeError — اگر این فرمت توسط خود ویندوز پشتیبانی نمی‌شود، '
+              'ffmpeg سیستمی را نصب کنید (winget install Gyan.FFmpeg) یا فایل WAV را انتخاب کنید.',
+        );
+      }
       throw DesktopAudioDecodeException(
         'فرمت ${ext.isEmpty ? 'این فایل' : ext} روی دسکتاپ بدون ffmpeg رمزگشایی نمی‌شود',
         detail: 'برای رونویسی mp3/ogg/opus/m4a/flac/wma/webm ابزار ffmpeg را نصب کنید '
@@ -237,7 +264,58 @@ class DesktopAudioDecoder {
             'یا فایل WAV را انتخاب کنید. در نسخهٔ رسمی v2.0.1 ویندوز/لینوکس، ffmpeg کنار برنامه بسته‌بندی شده است.',
       );
     }
-    return decodeWithFfmpeg(ffmpeg, path, name: displayName);
+    try {
+      return await decodeWithFfmpeg(ffmpeg, path, name: displayName);
+    } on DesktopAudioDecodeException catch (e) {
+      if (nativeDecodeError != null) {
+        throw DesktopAudioDecodeException(e.message,
+            detail: 'خطای دیکودر بومی ویندوز: $nativeDecodeError — ${e.detail ?? ''}');
+      }
+      rethrow;
+    }
+  }
+
+  /// Converts the map returned by the native Windows Media Foundation decoder
+  /// (`{ok, samples: Uint8List float32 LE, sampleRate, durationMs, decoder}`)
+  /// into [DesktopDecodedAudio]. Returns null when the map did not succeed.
+  static DesktopDecodedAudio? decodeWindowsNativeMap(
+      Map<String, Object?> map, String displayName) {
+    if (map['ok'] == false) return null;
+    final raw = map['samples'];
+    Float32List? samples;
+    if (raw is Float32List) {
+      samples = raw;
+    } else if (raw is Uint8List) {
+      final count = raw.lengthInBytes ~/ 4;
+      if (count == 0) return null;
+      // Copy to a fresh aligned buffer so Float32List.view is safe regardless
+      // of the platform-message offset.
+      final copy = Uint8List.fromList(raw);
+      final view = Float32List.view(copy.buffer, copy.offsetInBytes, count);
+      samples = Float32List.fromList(view);
+      for (var i = 0; i < samples.length; i++) {
+        final v = samples[i];
+        samples[i] = v.isFinite ? v.clamp(-1.0, 1.0) : 0.0;
+      }
+    } else if (raw is Float64List) {
+      samples = Float32List.fromList([for (final v in raw) v.clamp(-1.0, 1.0)]);
+    } else if (raw is List) {
+      samples = Float32List.fromList([
+        for (final v in raw)
+          if (v is num) v.toDouble().clamp(-1.0, 1.0),
+      ]);
+    }
+    if (samples == null || samples.isEmpty) return null;
+    final sampleRate = (map['sampleRate'] as num?)?.toInt() ?? 16000;
+    final durationMs =
+        (map['durationMs'] as num?)?.toInt() ?? (samples.length * 1000 / sampleRate).round();
+    return DesktopDecodedAudio(
+      samples: samples,
+      sampleRate: sampleRate,
+      durationMs: durationMs,
+      name: displayName,
+      decoder: (map['decoder'] ?? 'mf').toString(),
+    );
   }
 
   /// Runs ffmpeg and collects raw little-endian float32 mono 16 kHz PCM from

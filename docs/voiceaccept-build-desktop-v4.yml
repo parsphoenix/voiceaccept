@@ -4,23 +4,23 @@ name: Build Desktop v4 (Linux & Windows slim + Setup.exe)
 #
 # What changed vs v3:
 # 1. SLIM bundles: ffmpeg.exe / ffplay.exe / ffprobe.exe are NO LONGER bundled
-#    (v3 Windows ZIP was ~290 MB because of them). The Windows portable ZIP is
-#    ~25 MB and the Linux tar.gz ~23 MB. If the user has ffmpeg on PATH (or
-#    beside the exe) the app finds and uses it; without it, WAV import/cloud
-#    transcription still work and the UI explains the optional ffmpeg install.
+# (v3 Windows ZIP was ~290 MB because of them). The Windows portable ZIP is
+# ~25 MB and the Linux tar.gz ~23 MB. If the user has ffmpeg on PATH (or
+# beside the exe) the app finds and uses it; without it, WAV import/cloud
+# transcription still work and the UI explains the optional ffmpeg install.
 # 2. Windows produces TWO files:
-#      - VoiceAccept-<tag>-windows-x64.zip        (portable, slim)
-#      - VoiceAccept-<tag>-windows-x64-Setup.exe  (per-user Inno Setup installer,
-#        no admin/UAC, installs to %LOCALAPPDATA%\Programs\VoiceAccept, creates
-#        Desktop + Start Menu shortcuts, ships unins000.exe)
+# - VoiceAccept-<tag>-windows-x64.zip (portable, slim)
+# - VoiceAccept-<tag>-windows-x64-Setup.exe (per-user Inno Setup installer,
+# no admin/UAC, installs to %LOCALAPPDATA%\Programs\VoiceAccept, creates
+# Desktop + Start Menu shortcuts, ships unins000.exe)
 # 3. Best-effort bundling of the MSVC runtime DLLs (vcruntime140.dll,
-#    vcruntime140_1.dll, msvcp140.dll) beside voiceaccept.exe so the app starts
-#    on a clean Windows 10 machine without the VC++ 2015-2022 Redistributable.
+# vcruntime140_1.dll, msvcp140.dll) beside voiceaccept.exe so the app starts
+# on a clean Windows 10 machine without the VC++ 2015-2022 Redistributable.
 # 4. SHA256SUMS.txt covers ALL FOUR release files (APK + Windows ZIP +
-#    Windows Setup.exe + Linux tar.gz). Assets are attached with
-#    `gh release upload --clobber` so existing RTL release notes are preserved.
+# Windows Setup.exe + Linux tar.gz). Assets are attached with
+# `gh release upload --clobber` so existing RTL release notes are preserved.
 # 5. Default tag is v2.0.3; the desktop engine libraries are built for baseline
-#    x86-64 (no AVX/AVX2 static instructions) so older laptops work.
+# x86-64 (no AVX/AVX2 static instructions) so older laptops work.
 
 on:
   workflow_dispatch:

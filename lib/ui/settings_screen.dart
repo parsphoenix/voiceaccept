@@ -955,10 +955,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('VoiceAccept 2.0.3 — دیکتهٔ آفلاین و ابری فارسی/انگلیسی',
+                          Text('VoiceAccept 2.1.0 — دیکتهٔ آفلاین و ابری فارسی/انگلیسی',
                               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.8)),
                           SizedBox(height: 3),
-                          Text('نسخهٔ 2.0.3 (build 17) · whisper.cpp 1.9.6 · TinyASR + tinylid · audio.cpp · Cloud · Desktop',
+                          Text('نسخهٔ 2.1.0 (build 18) · whisper.cpp 1.9.6 · TinyASR + tinylid · audio.cpp · Cloud · Desktop',
                               style: TextStyle(fontSize: 11)),
                         ],
                       ),
@@ -971,11 +971,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ? 'موتورها: whisper.cpp (libvoicewhisper.so، GGML/GGUF)، TinyASR بومی (libvoicetinyasr.so، پک‌های ‎.tzf.gz) '
                           'و audio.cpp (libaudiocpp.so، GGUF خانوادهٔ TinyASR). همه برای arm64-v8a و armeabi-v7a. '
                           'رونویسی آفلاین کاملاً روی همین گوشی انجام می‌شود. اگر خودتان در مرکز مدل → آنلاین کلید یک ارائه‌دهنده (OpenAI/Groq/Deepgram/Gemini/سفارشی) را وارد کنید، صوت برای رونویسی، خلاصه یا ترجمه به همان سرویس ارسال می‌شود؛ کلید در Android Keystore رمزنگاری می‌شود.'
-                      : 'نسخهٔ دسکتاپ (${support.displayNameFa}) — v2.0.3: پایگاه‌دادهٔ SQLite واقعی با sqflite_common_ffi، رونویسی ابری و رونویسی فایل، '
-                          'خروجی‌های TXT/MD/SRT/DOCX/PDF در Downloads/VoiceAccept، ضبط زنده از طریق arecord/ffmpeg، رمزگشایی و پخش همهٔ فرمت‌ها با ffmpeg/ffplay همراه برنامه، '
+                      : 'نسخهٔ دسکتاپ (${support.displayNameFa}) — v2.1.0: پایگاه‌دادهٔ SQLite واقعی با sqflite_common_ffi، رونویسی ابری و رونویسی فایل، '
+                          'خروجی‌های TXT/MD/SRT/DOCX/PDF در Downloads/VoiceAccept، ضبط بومی میکروفن ویندوز (waveIn بدون ffmpeg) و دیکود فایل با Media Foundation ویندوز، '
+                          'دیالوگ بومی انتخاب فایل، ضبط زنده از طریق arecord/ffmpeg در لینوکس، رمزگشایی و پخش همهٔ فرمت‌ها با ffmpeg/ffplay سیستمی، '
                           'موتورهای بومی whisper.cpp (voicewhisper)، TinyASR (voicetinyasr) و audio.cpp (voiceaudiocpp) کنار فایل اجرایی، '
-                          'حباب شناور بومی، هات‌کیف سراسری، تزریق متن و به‌روزرسان داخلی. '
-                          'کیبورد IME، حباب اندرویدی و کاشی Quick Settings فقط در اندروید هستند. '
+                          'کپسول شناور بومی با موج واقعی، هات‌کیف خودکار با Push-to-Talk/Toggle، ثبت خودکار میان‌بر، تایپ زنده/پایان در کادر فعال، بیدارباش صوتی اختیاری، آیکون سینی سیستم و اجرای خودکار، '
+                          'به‌روزرسان داخلی. کیبورد IME، حباب اندرویدی و کاشی Quick Settings فقط در اندروید هستند. '
                           'کلید API ابری در فایل محلی cloud_keys.json با دسترسی محدود ‎(chmod 600) ذخیره می‌شود.',
                   style: const TextStyle(fontSize: 11.5, height: 1.6),
                 ),

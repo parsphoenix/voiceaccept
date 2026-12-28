@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../system_integration/desktop_support.dart';
 import '../system_integration/desktop_tools.dart';
+import 'windows_native_mic.dart';
 
 /// One selectable audio input device on desktop.
 ///
@@ -118,6 +119,25 @@ class AudioInputDeviceParser {
     return out;
   }
 
+  /// v2.1.0: converts the native Windows `waveInGetDeviceCapsW` list into
+  /// selectable devices: a synthetic `winmic:default` (WAVE_MAPPER) entry first,
+  /// followed by each real recording device as `winmic:<index>`.
+  static List<AudioInputDevice> parseWindowsNative(List<Map<String, Object?>> devices) {
+    final out = <AudioInputDevice>[
+      const AudioInputDevice(
+          id: 'winmic:default', name: 'میکروفن پیش‌فرض ویندوز', isDefault: true),
+    ];
+    for (final map in devices) {
+      final index = (map['index'] as num?)?.toInt();
+      final name = (map['name'] ?? '').toString().trim();
+      if (index == null || name.isEmpty) continue;
+      final id = 'winmic:$index';
+      if (out.any((d) => d.id == id)) continue;
+      out.add(AudioInputDevice(id: id, name: name));
+    }
+    return out;
+  }
+
   /// Parses Linux `pactl list short sources` and falls back to ALSA when
   /// nothing useful is reported.
   static List<AudioInputDevice> parseLinux({
@@ -182,6 +202,15 @@ class AudioInputDeviceEnumerator {
       return AudioInputDeviceParser.parseLinux(pactlOutput: pactlOut, arecordOutput: arecordOut);
     }
     if (support.isWindows) {
+      // v2.1.0: native Win32 waveIn device list (no ffmpeg needed).
+      if (runner == null && Platform.isWindows) {
+        try {
+          final native = await WindowsNativeMicDevices.list();
+          if (native.isNotEmpty) {
+            return AudioInputDeviceParser.parseWindowsNative(native);
+          }
+        } catch (_) {}
+      }
       final ffmpeg = toolchain.ffmpegPath;
       if (ffmpeg == null) return const [];
       final res = await _run(ffmpeg, [

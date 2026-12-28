@@ -976,17 +976,22 @@ card 1: USB [USB Audio Device], device 0: USB Audio [USB Audio]
   // 10. Window size + Windows AV mitigations static verification
   // -------------------------------------------------------------------------
   group('Desktop window size & Windows AV mitigation files', () {
-    test('initial desktop window is 420×840 (resizable, min width 360 on Linux)', () {
+    test('initial desktop window is responsive and clamped to the work area (v2.1.0)', () {
       final linux = File('linux/runner/my_application.cc').readAsStringSync();
       expect(linux, contains('gtk_window_set_default_size(window, 420, 840)'));
       expect(linux, contains('geometry.min_width = 360'));
       final win = File('windows/runner/main.cpp').readAsStringSync();
-      expect(win, contains('Win32Window::Size size(420, 840)'));
+      // v2.1.0: compact default size clamped with SPI_GETWORKAREA so small
+      // monitors (1366x768) never clip the window.
+      expect(win, contains('SPI_GETWORKAREA'));
+      expect(win, contains('ResolveInitialWindowSize'));
+      expect(win, contains('std::min(430, std::max(340, work_w - 48))'));
+      expect(win, contains('std::min(760, std::max(520, work_h - 56))'));
     });
 
     test('Windows runner metadata, manifest and icon follow the AV-mitigation rules', () {
       final rc = File('windows/runner/Runner.rc').readAsStringSync();
-      expect(rc, contains('#define VERSION_AS_NUMBER 2,0,3,17'));
+      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,0,18'));
       expect(rc, contains('"CompanyName", "Pars Grand"'));
       expect(rc, contains('"FileDescription", "VoiceAccept Offline Voice Dictation"'));
       expect(rc, contains('"ProductName", "VoiceAccept"'));

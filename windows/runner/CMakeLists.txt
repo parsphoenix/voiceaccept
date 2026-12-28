@@ -36,7 +36,10 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # v2.0.0: Win32 pill / SendInput / RegisterHotKey + COM IShellLinkW shortcuts.
+# v2.1.0: waveIn (winmm) + Windows Media Foundation (mfplat/mfreadwrite/mfuuid)
+# + GetOpenFileNameW (comdlg32) + HKCU Run registry (advapi32) + tray (shell32).
 target_link_libraries(${BINARY_NAME} PRIVATE "user32.lib" "gdi32.lib" "shell32.lib" "ole32.lib" "uuid.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "winmm.lib" "mfplat.lib" "mfreadwrite.lib" "mfuuid.lib" "comdlg32.lib" "advapi32.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

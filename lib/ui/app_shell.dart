@@ -77,8 +77,6 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
-  int _index = 0;
-
   @override
   void initState() {
     super.initState();
@@ -116,6 +114,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final index = ref.watch(shellTabProvider);
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       // Desktop polish: content is centered and capped at 1080 px on wide
@@ -125,14 +124,14 @@ class _AppShellState extends ConsumerState<AppShell> {
         child: DesktopContentFrame(
           child: SafeArea(
             bottom: false,
-            child: IndexedStack(index: _index, children: _screens),
+            child: IndexedStack(index: index, children: _screens),
           ),
         ),
       ),
       bottomNavigationBar: _FloatingPillDock(
-        index: _index,
+        index: index,
         destinations: _destinations,
-        onSelected: (i) => setState(() => _index = i),
+        onSelected: (i) => ref.read(shellTabProvider.notifier).set(i),
       ),
     );
   }

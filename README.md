@@ -9,14 +9,14 @@
 
 <p align="center">
   <a href="https://github.com/parsphoenix/voiceaccept/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/parsphoenix/voiceaccept?label=release&color=0EA5E9"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-2.0.3%2B17-22C55E">
+  <img alt="Version" src="https://img.shields.io/badge/version-2.1.0%2B18-22C55E">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%207%2B%20%7C%20Linux%20%7C%20Windows-0EA5E9">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50.4-02569B?logo=flutter&logoColor=white">
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.14.4-0175C2?logo=dart&logoColor=white">
 </p>
 
 <p align="center">
-  <a href="https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.3"><b>⬇️ دانلود v2.0.3</b></a> ·
+  <a href="https://github.com/parsphoenix/voiceaccept/releases/tag/v2.1.0"><b>⬇️ دانلود v2.1.0</b></a> ·
   <a href="https://github.com/parsphoenix/voiceaccept/releases">ریلیزها</a> ·
   <a href="#-ساخت-از-سورس">ساخت از سورس</a> ·
   <a href="#-مجوزها-و-اعتبارها">مجوزها</a>
@@ -82,25 +82,77 @@
 
 ## 📦 دانلود و نصب
 
-آخرین نسخه: **[v2.0.3 (build 17)](https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.3)** — سه پلتفرم: **Android APK**، **Windows 10+ x64** (نصب‌کنندهٔ کم‌حجم `Setup.exe` + پرتابل `ZIP`) و **Linux x64** + به‌روزرسانی داخل برنامه در هر سه پلتفرم. (رفع قطعی پنجرهٔ مخفی ویندوز بر اساس `startup.log` واقعی روی ویندوز ۱۰، کرش‌لاگ بومی با کد اکسپشن، بسته‌های کم‌حجم بدون `ffmpeg` — بخش «v2.0.3» را ببینید.)
+آخرین نسخه: **[v2.1.0 (build 18)](https://github.com/parsphoenix/voiceaccept/releases/tag/v2.1.0)** — سه پلتفرم: **Android APK**، **Windows 10+ x64** (نصب‌کنندهٔ کم‌حجم `Setup.exe` + پرتابل `ZIP`) و **Linux x64** + به‌روزرسانی داخل برنامه در هر سه پلتفرم. (ضبط میکروفن بومی ویندوز با `waveIn` و دیکود فایل با Windows Media Foundation **بدون نیاز به `ffmpeg`**، انتخاب‌گر بومی فایل، ثبت خودکار شورت‌کات با Push-to-Talk/Toggle، کپسول شناور با موج واقعی و بسته‌شدن خودکار (پیش‌فرض ۱۰ ثانیه)، تایپ زنده/پایان در کادر فعال، بیدارباش صوتی اختیاری، آیکون سینی سیستم با منوی راست‌کلیک، اجرای خودکار با ویندوز و اندازهٔ پنجرهٔ ریسپانسیو — بخش «v2.1.0» را ببینید.)
 
 | فایل | پلتفرم | توضیح |
 |---|---|---|
-| [`VoiceAccept-v2.0.3-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.0.3/VoiceAccept-v2.0.3-release.apk) | Android (arm64-v8a + armeabi-v7a) | حدود ۴۳ مگابایت · minSdk 24 · targetSdk 34 · compileSdk 36 · امضای v1+v2+v3 با همان کلید |
-| `VoiceAccept-v2.0.3-windows-x64-Setup.exe` | Windows 10+ x64 | **نصب‌کنندهٔ کم‌حجم per-user** (Inno Setup، بدون Admin/UAC) در `%LOCALAPPDATA%\Programs\VoiceAccept` + میان‌بر دسکتاپ (اختیاری) و Start Menu + حذف‌کنندهٔ تمیز · بدون `ffmpeg` |
-| `VoiceAccept-v2.0.3-windows-x64.zip` | Windows 10+ x64 | نسخهٔ پرتابل کم‌حجم (حدود ~۲۵ مگابایت · بدون `ffmpeg`) |
-| `VoiceAccept-v2.0.3-linux-x64.tar.gz` | Linux x64 | بستهٔ کم‌حجم (حدود ~۲۳ مگابایت · بدون `ffmpeg`) |
+| [`VoiceAccept-v2.1.0-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.1.0/VoiceAccept-v2.1.0-release.apk) | Android (arm64-v8a + armeabi-v7a) | حدود ۳۳ مگابایت · minSdk 24 · targetSdk 34 · compileSdk 36 · امضای v1+v2+v3 با همان کلید (بدون هیچ تغییر در `android/`) |
+| `VoiceAccept-v2.1.0-windows-x64-Setup.exe` | Windows 10+ x64 | **نصب‌کنندهٔ کم‌حجم per-user** (Inno Setup، بدون Admin/UAC) در `%LOCALAPPDATA%\Programs\VoiceAccept` + میان‌بر دسکتاپ (اختیاری) و Start Menu + حذف‌کنندهٔ تمیز · بدون `ffmpeg` |
+| `VoiceAccept-v2.1.0-windows-x64.zip` | Windows 10+ x64 | نسخهٔ پرتابل کم‌حجم (حدود ~۲۵ مگابایت · بدون `ffmpeg`) |
+| `VoiceAccept-v2.1.0-linux-x64.tar.gz` | Linux x64 | بستهٔ کم‌حجم (حدود ~۲۳ مگابایت · بدون `ffmpeg`) |
 | `SHA256SUMS.txt` | — | هش SHA-256 **هر چهار فایل** (APK + Setup.exe + ZIP + tar.gz) |
 
 **نکته‌های ویندوز (صادقانه):**
 - **حداقل ویندوز ۱۰ (x64).** پنجره حالا بلافاصله بعد از ساخته‌شدن نمایش داده می‌شود و منتظر کالبک اولین فریم Flutter نمی‌ماند (به‌علاوهٔ متد کانال `showWindow` از اولین فریم Dart).
+- **بدون نیاز به `ffmpeg` برای ضبط و فایل صوتی:** ضبط زندهٔ میکروفن با Win32 `waveIn` بومی انجام می‌شود و دیکود mp3/m4a/aac/wma/wav/flac (و هر فرمتی که خود ویندوز ۱۰ پشتیبانی کند، مثل ogg/opus با بستهٔ Web Media Extensions) با **Windows Media Foundation** در خود برنامه انجام می‌شود. `ffmpeg` فقط برای فرمت‌های غیرپشتیبانی‌شده به‌عنوان fallback اختیاری به کار می‌رود و در بسته نیست.
+- **انتخاب فایل بومی:** دکمهٔ «انتخاب فایل از کامپیوتر» دیالوگ بومی ویندوز (`GetOpenFileNameW`) را باز می‌کند و مسیر خودکار در فیلد قرار می‌گیرد.
+- **کپسول شناور، سینی سیستم، هات‌کیف و تایپ مستقیم:** کپسول بی‌قاب همیشه‌رو با موج واقعی RMS و بسته‌شدن خودکار (قابل تنظیم، پیش‌فرض ۱۰ ثانیه)؛ آیکون سینی با منوی راست‌کلیک (شروع/توقف، کپی آخرین متن، تغییر زبان، باز کردن/تنظیمات، خروج)؛ ثبت خودکار شورت‌کات در تنظیمات با انتخاب Toggle یا Push-to-Talk؛ تایپ در کادر فعال به‌صورت زنده یا در پایان ضبط؛ اجرای خودکار با ویندوز از `HKCU\...\Run` (پیش‌فرض خاموش)؛ بیدارباش صوتی اختیاری با VAD و مدل محلی (پیش‌فرض خاموش).
 - **کتابخانه‌های VC++ Runtime:** اگر `vcruntime140.dll` / `vcruntime140_1.dll` / `msvcp140.dll` روی سیستم بیلد موجود باشند کنار `voiceaccept.exe` باندل می‌شوند تا روی ویندوز ۱۰ تمیز هم اجرا شود؛ اگر سیستم شما پیام نبود این فایل‌ها را داد، بستهٔ رسمی **Microsoft Visual C++ Redistributable 2015–2022 x64** را نصب کنید.
-- **`ffmpeg` دیگر در بسته نیست:** اگر روی سیستم شما (در `PATH` یا کنار فایل اجرایی) نصب باشد، برنامه خودش برای mp3/m4a/ogg/opus/flac و ضبط/پخش از آن استفاده می‌کند؛ بدون آن هم WAV، رونویسی ابری، موتورهای آفلاین و بقیهٔ امکانات کار می‌کنند و پیام فارسی راهنما نمایش داده می‌شود.
 - **لاگ شروع:** `%APPDATA%\VoiceAccept\startup.log` — اگر پنجره‌ای نیامد یا برنامه بسته شد، همین فایل کد اکسپشن بومی (مثل `0xC0000005` یا `0xC000001D`) و آخرین مرحلهٔ شروع و نام/مسیر دقیق کتابخانهٔ در حال probe را نشان می‌دهد.
 
-**نصب اندروید:** فایل APK را روی گوشی اندروید ۷ به بالا باز کنید و اجازهٔ نصب از منابع ناشناس را بدهید. این APK با کلید **debug** قالب Flutter امضا شده و مناسب نصب مستقیم (sideload) است؛ برای انتشار در Google Play باید با کلید release خودتان امضا شود. آیکون فلت آبی-سبز، کیبورد FlorisBoard-محور، بدون هیچ ارجاع به سرویس Accessibility و با `extractNativeLibs=true` است.
+**نصب اندروید:** فایل APK را روی گوشی اندروید ۷ به بالا باز کنید و اجازهٔ نصب از منابع ناشناس را بدهید. این APK با کلید **debug** قالب Flutter امضا شده و مناسب نصب مستقیم (sideload) است؛ برای انتشار در Google Play باید با کلید release خودتان امضا شود. آیکون فلت آبی-سبز، کیبورد FlorisBoard-محور، بدون هیچ ارجاع به سرویس Accessibility و با `extractNativeLibs=true` است. **نسخهٔ ۲.۱.۰ هیچ تغییری در `android/` نداده است** (همان keystore، minSdk 24، targetSdk 34).
 
-> 🖥️ **دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0:** پایگاه‌دادهٔ SQLite واقعی، رونویسی ابری و رونویسی فایل (WAV و با ffmpeg: mp3/ogg/opus/m4a/flac)، رونویسی آفلاین با `whisper-cli`، ضبط زنده با `arecord`/`ffmpeg`، خروجی TXT/MD/SRT/DOCX/PDF در `Downloads/VoiceAccept` و رابط واکنش‌گرا اکنون روی دسکتاپ کار می‌کنند. کیبورد IME، حباب شناور، کاشی Quick Settings، سرویس Accessibility و موتورهای JNI اندروید همچنان **فقط اندروید** هستند و در دسکتاپ به‌صورت برچسب «فقط اندروید» نمایش داده می‌شوند — جزئیات کامل و صادقانه در بخش «🖥️ دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0» آمده است.
+> 🖥️ **دسکتاپ (لینوکس و ویندوز):** از v2.1.0 ضبط زندهٔ بومی میکروفن ویندوز (waveIn) و دیکود فایل صوتی با Media Foundation **بدون ffmpeg**، انتخاب‌گر بومی فایل، شورت‌کات خودکار با Push-to-Talk/Toggle، کپسول شناور با موج واقعی و بسته‌شدن خودکار، تایپ زنده/پایان در کادر فعال، بیدارباش صوتی اختیاری، آیکون سینی سیستم، اجرای خودکار با ویندوز و پنجرهٔ ریسپانسیو اضافه شده‌اند. کیبورد IME، حباب شناور، کاشی Quick Settings، سرویس Accessibility و موتورهای JNI اندروید همچنان **فقط اندروید** هستند.
+
+## 🆕 تغییرات برجستهٔ نسخهٔ 2.1.0 (build 18)
+
+هدف این نسخه **تکمیل تجربهٔ بومی ویندوز بدون `ffmpeg` + شورت‌کات خودکار + کپسول شناور + سینی سیستم + ریسپانسیوی** بر اساس بازخورد تست واقعی پارس گرند روی ویندوز ۱۰ (Fujitsu A1530) است.
+
+### ۱) ضبط زندهٔ میکروفن بومی ویندوز بدون `ffmpeg`
+- در `windows/runner/desktop_native.cpp` ضبط زنده با **Win32 `waveIn*`** (`waveInOpen`/`waveInGetNumDevs`/`waveInGetDeviceCapsW`) پیاده شد: انتخاب دستگاه واقعی ویندوز، downmix به mono و resample به **16 kHz 16-bit PCM** و ارسال chunkها از طریق EventChannel `com.parsgrand.voiceaccept/mic_events` به Dart. Dart با `WindowsNativeMicRecorder` همان بسته‌های ۵۰ میلی‌ثانیه‌ای و RMS واقعی را می‌سازد.
+- لیست میکروفن‌ها در تنظیمات روی ویندوز مستقیماً از خود ویندوز خوانده می‌شود (`winmic:default` و `winmic:<index>`)؛ `ffmpeg` (dshow) فقط fallback اختیاری است.
+
+### ۲) دیکود بومی فایل صوتی با Windows Media Foundation
+- متد بومی `decodeAudioFile` با **`MFCreateSourceReaderFromURL`** خروجی 16 kHz mono PCM می‌گیرد و در ترد جدا (UI بدون فریز) به Dart می‌دهد: mp3، m4a، aac، wma، wav، flac و هر فرمتی که ویندوز پشتیبانی کند (ogg/opus در صورت نصب Web Media Extensions).
+- دیکودر خالص Dart برای WAV همچنان اول است؛ `ffmpeg` فقط برای فرمت‌های ناشناخته/غیرپشتیبانی‌شده اگر نصب باشد.
+- در `windows/runner/CMakeLists.txt` کتابخانه‌های `winmm.lib`، `mfplat.lib`، `mfreadwrite.lib`، `mfuuid.lib`، `comdlg32.lib`، `advapi32.lib` و بقیهٔ کتابخانه‌های سیستمی لینک شدند.
+
+### ۳) انتخاب‌گر بومی فایل + مسیر خودکار
+- دکمهٔ «انتخاب فایل از کامپیوتر» در دیالوگ انتخاب فایل، دیالوگ بومی ویندوز (`GetOpenFileNameW` با فیلتر فرمت‌های صوتی/پشتیبان/واژه‌نامه/مدل) را باز می‌کند و مسیر انتخاب‌شده خودکار در فیلد قرار می‌گیرد و آمادهٔ رونویسی است. روی لینوکس `zenity` / `kdialog` حفظ شد.
+
+### ۴) ثبت خودکار شورت‌کات (Hotkey Recorder) + Push-to-Talk / Toggle
+- در تنظیمات روی کادر میان‌بر کلیک می‌کنید، «کلیدها را فشار دهید…» فعال می‌شود و هر ترکیب معتبری (مثل `Ctrl+Shift+Space`، `Alt+D`، `F9`) **خودکار ثبت و ذخیره** می‌شود و همان لحظه با `UnregisterHotKey`/`RegisterHotKey` فعال می‌شود (بدون ری‌استارت).
+- انتخاب بین **Toggle** (یک بار شروع، بار دوم توقف) و **Push-to-Talk** (نگه داشتن کلید و رها کردن برای توقف) با تشخیص سبک و AV-friendly از `RegisterHotKey` + `GetAsyncKeyState` (بدون `WH_KEYBOARD_LL`).
+
+### ۵) کپسول شناور با موج واقعی + بسته‌شدن خودکار (پیش‌فرض ۱۰ ثانیه)
+- کپسول بی‌قاب `WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` حالا ۱۱ میلهٔ موج را از **تاریخچهٔ واقعی RMS میکروفن** می‌کشد (نه سینوس مصنوعی).
+- مدت بسته‌شدن خودکار کپسول پس از توقف ضبط در تنظیمات با اسلایدر ثانیه‌ای (۱ تا ۱۲۰) قابل تنظیم است؛ **پیش‌فرض ۱۰ ثانیه**.
+
+### ۶) بیدارباش صوتی (Wake Word) — پیش‌فرض خاموش
+- در تنظیمات سوییچ «گوش‌دادن مداوم و شروع ضبط با کلمهٔ بیدارباش» (پیش‌فرض خاموش) و فیلد عبارت (پیش‌فرض `voice accept`؛ «ویس اکسپت» هم به‌صورت خودکار پذیرفته می‌شود).
+- پیاده‌سازی واقعی و سبک با VAD (`EnergyVad`) + قطعه‌بندی گفتار (`WakeWordSegmenter`) + پنجرهٔ کوتاه روی موتور محلی فعال؛ اگر مدل محلی نصب/انتخاب نشده باشد تنظیمات صادقانه همین را می‌گوید و بیدارباش فعال نمی‌شود.
+
+### ۷) تایپ/درج مستقیم در کادر فعال (زنده یا پایان ضبط)
+- انتخاب در تنظیمات: **در پایان ضبط** (پیش‌فرض) یا **همزمان/زنده‌زنده** (تکه‌های افزایشی متن حین صحبت، در حالت استریمینگ). تزریق با Win32 `SendInput` یونیکد + fallback کلیپ‌بورد و `Ctrl+V`.
+
+### ۸) اجرای خودکار با ویندوز — پیش‌فرض خاموش
+- سوییچ تنظیمات با ثبت واقعی در `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (مقدار `VoiceAccept`؛ بدون admin/UAC). روی لینوکس فایل XDG autostart در `~/.config/autostart/voiceaccept.desktop` ساخته می‌شود.
+
+### ۹) آیکون سینی سیستم با منوی راست‌کلیک کامل
+- `Shell_NotifyIconW` با تغییر ظاهری آیکون (نقطهٔ قرمز ضبط) و tooltip وضعیت؛ منوی راست‌کلیک: **شروع/توقف ضبط**، **کپی آخرین متن**، **تغییر زبان (خودکار / فارسی / انگلیسی)**، **باز کردن**، **تنظیمات**، **خروج**.
+
+### ۱۰) پنجرهٔ استاندارد و ریسپانسیو برای مانیتورهای کوچک
+- اندازهٔ پیش‌فرض ویندوز با `SystemParametersInfoW(SPI_GETWORKAREA)` به فضای کاری مانیتور محدود می‌شود (مثلاً روی `1366×768` هیچ بخشی بیرون نمی‌زند) و چیدمان Flutter در عرض/ارتفاع‌های کوچک (تست‌شده تا `360×560`) بدون overflow و با اسکرول راحت کار می‌کند.
+
+### ۱۱) مواردی که اضافه نشد
+- صدای chime شروع/توقف، drag & drop فایل، صفحهٔ health dashboard و لایهٔ بازنویسی پیام‌های خطای انگلیسی طبق درخواست اضافه نشدند.
+
+### ۱۲) تست و انتشار
+- تست‌های جدید v2.1.0 در `test/v210_features_test.dart` و به‌روزرسانی تست‌های نسخه؛ کل ۵۳۴ تست سبز و `flutter analyze --no-fatal-infos` بدون خطا/هشدار.
+- نسخهٔ `2.1.0+18` در `pubspec.yaml`، `AppVersion`، `Runner.rc` و `build-apk.sh` هماهنگ شد؛ گردش‌کار v4 با `workflow_dispatch` و ورودی `tag=v2.1.0` اجرا می‌شود (فایل گردش‌کار توسط توکن برنامه قابل تغییر نیست و نسخه‌های `docs/` و `/workspace/downloads` با همان فایل همگام شدند).
+- متن ریلیز در [docs/voiceaccept-v2.1.0-release-notes.md](docs/voiceaccept-v2.1.0-release-notes.md) با `<div dir="rtl">` و نام فایل‌ها در `<span dir="ltr">` نوشته شد.
+
+> ⚠️ **نیاز به تست واقعی روی ویندوز:** این محیط کامپایلر MSVC/Windows ندارد؛ صحت کامپایل C++ در GitHub Actions ویندوز و صحت عملکرد واقعی (ضبط waveIn، دیکود Media Foundation، دیالوگ بومی، سینی، Push-to-Talk و بیدارباش) باید روی همان ویندوز ۱۰ (Fujitsu A1530) تست شود.
 
 ## 🆕 تغییرات برجستهٔ نسخهٔ 2.0.3 (build 17)
 
@@ -252,7 +304,7 @@
 
 شرح کامل فارسی و انگلیسی نسخه‌ها در [صفحهٔ Releases](https://github.com/parsphoenix/voiceaccept/releases) آمده است.
 
-## 🖥️ دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0
+## 🖥️ دسکتاپ (لینوکس و ویندوز) — نسخهٔ 2.1.0
 
 <div dir="rtl">
 
@@ -263,14 +315,22 @@
 | پایگاه‌دادهٔ SQLite (تاریخچه، پوشه‌ها، نشانک‌ها، دیکشنری، میان‌برها، تنظیمات، پیش‌نویس، مهاجرت v1→v5) | ✅ واقعی با `sqflite_common_ffi` | ندارد — SQLite از طریق هوک native assets لینوکس/ویندوز باندل می‌شود |
 | رونویسی ابری (OpenAI / Groq / Deepgram / Gemini / سفارشی) | ✅ | کلید API در مرکز مدل → آنلاین + اینترنت |
 | رونویسی فایل WAV | ✅ کدک داخلی Dart | ندارد |
-| رونویسی فایل mp3 / ogg / opus / m4a / flac | ✅ | `ffmpeg` سیستمی روی PATH (از v2.0.3 در بسته نیست؛ WAV بدون آن کار می‌کند) |
-| رونویسی آفلاین Whisper (‎.bin / ‎.ggml / ‎.gguf) | ✅ از طریق CLI | `whisper-cli` (یا `whisper`) از whisper.cpp روی PATH + یک مدل Whisper |
+| رونویسی فایل mp3 / m4a / aac / wma / flac (و ogg/opus در صورت پشتیبانی ویندوز) روی ویندوز | ✅ **Media Foundation بومی** (از v2.1.0) | ندارد — `ffmpeg` فقط fallback اختیاری برای فرمت‌های غیرپشتیبانی‌شده |
+| رونویسی فایل mp3 / ogg / opus / m4a / flac روی لینوکس | ✅ | `ffmpeg` سیستمی روی PATH (در بسته نیست؛ WAV بدون آن کار می‌کند) |
+| رونویسی آفلاین Whisper (‎.bin / ‎.ggml / ‎.gguf) | ✅ از طریق FFI/CLI باندل‌شده | مدل Whisper نصب و انتخاب‌شده |
 | ضبط زندهٔ میکروفن روی لینوکس | ✅ | `arecord` (بستهٔ `alsa-utils`) یا `ffmpeg` با PulseAudio/PipeWire |
-| ضبط زندهٔ میکروفن روی ویندوز | ✅ | `ffmpeg` سیستمی (dshow؛ نام دستگاه ورودی صوتی خودکار پیدا می‌شود — از v2.0.3 در بسته نیست) |
+| ضبط زندهٔ میکروفن روی ویندوز | ✅ **بومی Win32 waveIn** (از v2.1.0) | **بدون نیاز به `ffmpeg`** — انتخاب میکروفن واقعی از تنظیمات |
+| انتخاب فایل بومی | ✅ دیالوگ بومی ویندوز (`GetOpenFileNameW`) و لینوکس (`zenity`/`kdialog`) + مسیر خودکار در فیلد | ندارد |
+| کپسول شناور بومی + موج واقعی RMS + بسته‌شدن خودکار (پیش‌فرض ۱۰ ثانیه) | ✅ | ندارد |
+| هات‌کیف سراسری با ثبت خودکار + Push-to-Talk/Toggle | ✅ (ویندوز با `RegisterHotKey` + `GetAsyncKeyState`؛ لینوکس X11 با XGrabKey) | ندارد |
+| تایپ/درج مستقیم در کادر فعال (زنده یا پایان ضبط) | ✅ ویندوز با `SendInput` یونیکد + fallback کلیپ‌بورد/Ctrl+V | ندارد |
+| بیدارباش صوتی اختیاری (پیش‌فرض خاموش) | ✅ VAD + پنجرهٔ کوتاه روی موتور محلی فعال | یک مدل محلی نصب و انتخاب‌شده |
+| آیکون سینی سیستم با منوی راست‌کلیک (شروع/توقف، کپی آخرین متن، تغییر زبان، باز کردن/تنظیمات، خروج) | ✅ ویندوز (`Shell_NotifyIconW`) | ندارد |
+| اجرای خودکار با استارتاپ ویندوز (پیش‌فرض خاموش) | ✅ `HKCU\...\Run` (لینوکس: XDG autostart) | ندارد |
 | خروجی TXT / MD / SRT / DOCX / PDF و پشتیبان `.vab` | ✅ در `Downloads/VoiceAccept` (یا `Documents/VoiceAccept`) + نمایش مسیر و دکمهٔ «باز کردن پوشه» | ندارد |
 | «افزودن به تقویم» برای کارها و قرارها | ✅ متن ساخت‌یافتهٔ رویداد در کلیپ‌بورد کپی می‌شود | ندارد |
 | ذخیرهٔ کلید API ابری | ✅ فایل محلی `cloud_keys.json` در پوشهٔ دادهٔ برنامه با `chmod 600` (لینوکس/مک) | ندارد |
-| رابط واکنش‌گرا (وسط‌چین ≤ ۱۰۸۰ px، داک ≤ ۶۴۰ px، حالت تمرکز ≤ ۹۴۰ px) | ✅ | ندارد |
+| رابط واکنش‌گرا (وسط‌چین ≤ ۱۰۸۰ px، داک ≤ ۶۴۰ px، حالت تمرکز ≤ ۹۴۰ px، تست‌شده تا پنجرهٔ کوچک `360×560`) | ✅ | ندارد |
 
 **پوشه‌های دادهٔ دسکتاپ:** لینوکس `‎$XDG_DATA_HOME/VoiceAccept` (پیش‌فرض `~/.local/share/VoiceAccept`)، ویندوز `%APPDATA%\VoiceAccept`، مک `~/Library/Application Support/VoiceAccept` (خودکار ساخته می‌شوند). خروجی‌ها در `~/Downloads/VoiceAccept` (یا `~/Documents/VoiceAccept`) ذخیره می‌شوند.
 
@@ -279,7 +339,7 @@
 - **کیبورد صوتی IME (FlorisBoard)، حباب شناور روی صفحه، کاشی Quick Settings و سرویس Accessibility:** در دسکتاپ وجود ندارند؛ به‌جای کلید بی‌اثر، کارت/برچسب «فقط اندروید» با متن فارسی نمایش داده می‌شود (از راه‌اندازی اندروید هم صرف‌نظر می‌شود).
 - **موتورهای بومی دسکتاپ:** از v2.0.1 کتابخانه‌های FFI واقعی `voicewhisper`، `voicetinyasr` و `voiceaudiocpp` کنار `voiceaccept.exe` / `lib/` لینوکس بسته‌بندی می‌شوند و `DesktopEngineSelfCheck` فعال‌بودن آن‌ها را در تنظیمات نشان می‌دهد (در بیلد دسکتاپ: مبنای x86-64 با SSE2 برای سازگاری با CPUهای قدیمی). پک‌های TinyASR ‎`.tzf.gz` روی دسکتاپ یک‌بار در Dart باز می‌شوند. کیبورد IME، کاشی Quick Settings، حباب اندرویدی و سرویس Accessibility همچنان فقط اندروید هستند.
 - **پخش صوتی ضبط‌های قدیمی در تاریخچه (کارائوکه / MediaPlayer):** فعلاً فقط اندروید است؛ در دسکتاپ دکمه‌های پخش بی‌اثرند.
-- **انتخاب فایل بومی (sys dialog) در دسکتاپ:** برای جلوگیری از وابستگی GTK/plugin، دیالوگ داخلی «مسیر فایل» نمایش داده می‌شود (مسیر کامل یا `~/…`؛ از مدیر فایل کپی کنید). این روش برای فایل صوتی، مدل، واژه‌نامه و پشتیبان استفاده می‌شود.
+- **انتخاب فایل بومی در دسکتاپ:** از v2.1.0 ویندوز دیالوگ بومی `GetOpenFileNameW` و لینوکس `zenity`/`kdialog` دارد و مسیر خودکار در فیلد وارد می‌شود؛ اگر دیالوگ بومی در دسترس نباشد، همان دیالوگ داخلی «مسیر فایل» (مسیر کامل یا `~/…`) نمایش داده می‌شود. این روش برای فایل صوتی، مدل، واژه‌نامه و پشتیبان استفاده می‌شود.
 - **Share sheet سیستمی، Intent تقویم و Android Keystore:** فقط اندروید؛ جایگزین‌های دسکتاپ در جدول بالا آمده است.
 - **بیلد بومی دسکتاپ در CI:** در این مخزن فقط کامپایل Dart (`flutter build bundle --target-platform=linux-x64` و `android-arm64`)، تحلیل استاتیک، ۳۸۰+ تست (شامل تست واقعی SQLite و تست ویجت ۱۴۴۰×۹۰۰ در تم روشن/تیره) و بررسی پیکربندی Gradle اندروید اجرا شده است. ساخت فایل اجرایی Linux/Windows نیاز به GTK 3 + CMake یا Visual Studio 2022 دارد و باید روی سیستم خودتان انجام شود.
 
@@ -327,7 +387,7 @@ flutter build apk --release --target-platform android-arm64,android-arm
 
 ### Linux / Windows (دسکتاپ)
 
-> ✅ **وضعیت نسخهٔ 2.0.3 (build 17):** منطق Dart (نمایش فوری پنجره + کانال `showWindow`، کرش‌لاگ بومی، تعویق ۱٫۵ ثانیه‌ای self-check با ثبت `probing` هر موتور، به‌روزرسانی خودکار، رمزگشایی/پخش همهٔ فرمت‌ها، رفع کرش ضبط) با ۵۱۰ تست تأیید شده است. کد بومی runnerها (لینوکس GTK/X11 و ویندوز Win32/COM + `voiceaccept_updater.exe`)، کتابخانه‌های FFI (`voicewhisper`/`voicetinyasr`/`voiceaudiocpp`)، نصب‌کنندهٔ Inno Setup و باندل `voiceaccept-build-desktop-v4.yml` باید در GitHub Actions (یا سیستم دارای GTK/Visual Studio) کامپایل شوند؛ در محیط توسعهٔ بدون کامپایلر C++/GTK/ویندوز، بیلد بومی و امضای Authenticode قابل تأیید نبوده و به گردش‌کار `docs/voiceaccept-build-desktop-v4.yml` واگذار شده است.
+> ✅ **وضعیت نسخهٔ 2.1.0 (build 18):** منطق Dart (ضبط بومی ویندوز، Media Foundation، انتخاب‌گر بومی، شورت‌کات خودکار و Push-to-Talk/Toggle، کپسول با موج واقعی و بسته‌شدن خودکار، تایپ زنده/پایان، بیدارباش، سینی سیستم، اجرای خودکار و پنجرهٔ ریسپانسیو) با ۵۳۴ تست تأیید شده و کامپایل C++ ویندوز و لینوکس در GitHub Actions سبز شده است؛ با این حال عملکرد واقعی امکانات بومی ویندوز باید روی همان ویندوز ۱۰ (Fujitsu A1530) تست شود.
 
 ```bash
 # کتابخانه‌های موتور دسکتاپ (اختیاری اما توصیه‌شده)
@@ -348,7 +408,7 @@ flutter config --enable-windows-desktop ; flutter pub get ; flutter build window
 
 **ابزارهای اختیاری پیشنهادی روی PATH:**
 
-- `ffmpeg` — رمزگشایی mp3/ogg/opus/m4a/flac برای رونویسی فایل، پخش تاریخچه و ضبط جایگزین میکروفن. **از v2.0.3 در بسته‌های ویندوز/لینوکس باندل نمی‌شود** (برای کم‌حجم‌ماندن بسته)؛ اگر نصب باشد برنامه خودش پیدایش می‌کند (لینوکس: `apt install ffmpeg` · ویندوز: `winget install ffmpeg`).
+- `ffmpeg` — رمزگشایی فرمت‌های غیرپشتیبانی‌شده روی لینوکس (mp3/ogg/opus/m4a/flac)، پخش تاریخچه و ضبط جایگزین میکروفن. **از v2.0.3 در بسته‌های ویندوز/لینوکس باندل نمی‌شود**؛ روی ویندوز از v2.1.0 ضبط میکروفن (waveIn) و دیکود فایل (Media Foundation) بومی است و `ffmpeg` فقط fallback اختیاری است (لینوکس: `apt install ffmpeg` · ویندوز: `winget install ffmpeg`).
 - `arecord` — ضبط زندهٔ ساده در لینوکس (`apt install alsa-utils`)
 - `whisper-cli` از [whisper.cpp](https://github.com/ggml-org/whisper.cpp) — رونویسی آفلاین دسکتاپ با مدل‌های Whisper (`.bin`/`.ggml`/`.gguf`)
 - **کتابخانه‌های VC++ Runtime روی ویندوز (v2.0.3):** `vcruntime140.dll` / `vcruntime140_1.dll` / `msvcp140.dll` در صورت وجود روی سیستم بیلد کنار برنامه باندل می‌شوند؛ در غیر این صورت بستهٔ رسمی Microsoft Visual C++ Redistributable 2015–2022 x64 را نصب کنید. حداقل ویندوز ۱۰ (x64) است.

@@ -1,24 +1,39 @@
 #include "desktop_native.h"
 
+#include "resource.h"
 #include "utils.h"
 
 #include <flutter/encodable_value.h>
+#include <flutter/event_channel.h>
+#include <flutter/event_stream_handler_functions.h>
 #include <flutter/method_call.h>
 #include <flutter/standard_method_codec.h>
+
+#include <commdlg.h>
 #include <knownfolders.h>
+#include <mfapi.h>
+#include <mferror.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#include <mmsystem.h>
+#include <process.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cwchar>
 #include <cstring>
+#include <cwchar>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef MOD_NOREPEAT
@@ -31,6 +46,22 @@ constexpr int kPillWidth = 236;
 constexpr int kPillHeight = 54;
 constexpr int kHotkeyId = 0x5641;  // 'VA' — app-wide WM_HOTKEY identifier
 constexpr wchar_t kPillClass[] = L"VoiceAcceptPillWindow";
+
+// Window messages / timers / tray command ids (high WM_APP offsets so they do
+// not collide with Flutter's own internal window messages).
+constexpr UINT kTrayCallbackMessage = WM_APP + 401;
+constexpr UINT kMsgMicData = WM_APP + 402;
+constexpr UINT kMsgDecodeDone = WM_APP + 403;
+constexpr UINT_PTR kPttPollTimerId = 0x5642;
+
+constexpr UINT IDM_TRAY_TOGGLE = 5001;
+constexpr UINT IDM_TRAY_COPY = 5002;
+constexpr UINT IDM_TRAY_LANG_AUTO = 5011;
+constexpr UINT IDM_TRAY_LANG_FA = 5012;
+constexpr UINT IDM_TRAY_LANG_EN = 5013;
+constexpr UINT IDM_TRAY_OPEN = 5021;
+constexpr UINT IDM_TRAY_SETTINGS = 5022;
+constexpr UINT IDM_TRAY_EXIT = 5023;
 
 int ParsePillState(const std::string& state) {
   if (state == "listening") return 1;
@@ -54,6 +85,23 @@ std::wstring Utf8ToWide(const std::string& utf8) {
   std::wstring out(static_cast<size_t>(len), L'\0');
   ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), out.data(), len);
   return out;
+}
+
+std::string WideToUtf8(const std::wstring& wide) {
+  if (wide.empty()) return std::string();
+  const int len = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                                        nullptr, 0, nullptr, nullptr);
+  if (len <= 0) return std::string();
+  std::string out(static_cast<size_t>(len), '\0');
+  ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), out.data(), len,
+                        nullptr, nullptr);
+  return out;
+}
+
+std::wstring BaseNameWide(const std::wstring& path) {
+  const size_t slash = path.find_last_of(L"\\/");
+  if (slash == std::wstring::npos) return path;
+  return path.substr(slash + 1);
 }
 
 flutter::EncodableValue Ev(const char* value) {
@@ -88,16 +136,24 @@ bool MapBool(const flutter::EncodableMap& map, const char* key, bool fallback) {
   return fallback;
 }
 
-std::string WideToUtf8(const std::wstring& wide) {
-  if (wide.empty()) return std::string();
-  const int len = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
-                                        nullptr, 0, nullptr, nullptr);
-  if (len <= 0) return std::string();
-  std::string out(static_cast<size_t>(len), '\0');
-  ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), out.data(), len,
-                        nullptr, nullptr);
-  return out;
-}
+// ---- RAII owner for COM interfaces (used by the Media Foundation decoder) ---
+
+template <typename T>
+struct ComOwner {
+  T* p = nullptr;
+  ~ComOwner() {
+    if (p != nullptr) p->Release();
+  }
+  T** operator&() { return &p; }
+  T* operator->() { return p; }
+  explicit operator bool() const { return p != nullptr; }
+  void Reset() {
+    if (p != nullptr) {
+      p->Release();
+      p = nullptr;
+    }
+  }
+};
 
 // ---- Text injection (Win32 SendInput + clipboard) --------------------------
 
@@ -191,7 +247,8 @@ bool ParseHotkey(const std::string& hotkey, UINT* mods, UINT* vk) {
   size_t start = 0;
   while (start <= hotkey.size()) {
     const size_t plus = hotkey.find('+', start);
-    std::string token = hotkey.substr(start, plus == std::string::npos ? std::string::npos : plus - start);
+    std::string token =
+        hotkey.substr(start, plus == std::string::npos ? std::string::npos : plus - start);
     while (!token.empty() && (token.front() == ' ' || token.front() == '\t')) token.erase(token.begin());
     while (!token.empty() && (token.back() == ' ' || token.back() == '\t')) token.pop_back();
     std::string lower;
@@ -199,11 +256,11 @@ bool ParseHotkey(const std::string& hotkey, UINT* mods, UINT* vk) {
     for (char c : token) {
       lower.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
     }
-    if (lower == "ctrl" || lower == "control") {
+    if (lower == "ctrl" || lower == "control" || lower == "ctl") {
       ctrl = true;
     } else if (lower == "shift") {
       shift = true;
-    } else if (lower == "alt") {
+    } else if (lower == "alt" || lower == "option") {
       alt = true;
     } else if (lower == "win" || lower == "super" || lower == "meta" || lower == "cmd") {
       meta = true;
@@ -214,7 +271,7 @@ bool ParseHotkey(const std::string& hotkey, UINT* mods, UINT* vk) {
     if (plus == std::string::npos) break;
     start = plus + 1;
   }
-  if (key.empty() || (!ctrl && !shift && !alt && !meta)) return false;
+  if (key.empty()) return false;
   std::string lower_key;
   for (char c : key) lower_key.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
   UINT resolved = 0;
@@ -246,6 +303,10 @@ bool ParseHotkey(const std::string& hotkey, UINT* mods, UINT* vk) {
   } else {
     return false;
   }
+  // v2.1.0: F1–F12 may be used alone (e.g. `F9`) just like the Dart
+  // HotkeySpec parser; every other key still needs a modifier.
+  const bool is_function_key = resolved >= VK_F1 && resolved <= VK_F12;
+  if (!is_function_key && !ctrl && !shift && !alt && !meta) return false;
   UINT result_mods = 0;
   if (ctrl) result_mods |= MOD_CONTROL;
   if (shift) result_mods |= MOD_SHIFT;
@@ -254,6 +315,65 @@ bool ParseHotkey(const std::string& hotkey, UINT* mods, UINT* vk) {
   *mods = result_mods;
   *vk = resolved;
   return true;
+}
+
+// ---- PCM conversion (downmix + linear resample to 16 kHz mono) -------------
+
+void ConvertPcm16ToMono16(const int16_t* interleaved,
+                          size_t frames,
+                          int channels,
+                          int rate,
+                          double* prev,
+                          double* pos,
+                          bool* init,
+                          std::vector<int16_t>* out) {
+  if (interleaved == nullptr || frames == 0 || out == nullptr) return;
+  if (channels <= 0) channels = 1;
+  if (rate <= 0) rate = 16000;
+  if (rate == 16000 && channels == 1) {
+    out->insert(out->end(), interleaved, interleaved + frames);
+    return;
+  }
+  if (!*init) {
+    *init = true;
+    *prev = 0.0;
+    *pos = 0.0;
+  }
+  const double step = static_cast<double>(rate) / 16000.0;
+  const size_t ch = static_cast<size_t>(channels);
+  for (size_t i = 0; i < frames; ++i) {
+    double sum = 0.0;
+    for (size_t c = 0; c < ch; ++c) {
+      sum += static_cast<double>(interleaved[i * ch + c]);
+    }
+    const double cur = sum / static_cast<double>(ch);
+    while (*pos < 1.0) {
+      const double v = *prev + (cur - *prev) * (*pos);
+      const double clamped = std::max(-32768.0, std::min(32767.0, v));
+      out->push_back(static_cast<int16_t>(clamped));
+      *pos += step;
+    }
+    *pos -= 1.0;
+    *prev = cur;
+  }
+}
+
+void AppendInt16Bytes(const std::vector<int16_t>& samples, std::vector<uint8_t>* out) {
+  if (out == nullptr || samples.empty()) return;
+  const size_t old_size = out->size();
+  out->resize(old_size + samples.size() * sizeof(int16_t));
+  std::memcpy(out->data() + old_size, samples.data(), samples.size() * sizeof(int16_t));
+}
+
+void AppendFloat32Bytes(const std::vector<int16_t>& samples, std::vector<uint8_t>* out) {
+  if (out == nullptr || samples.empty()) return;
+  const size_t old_size = out->size();
+  const size_t bytes = samples.size() * sizeof(float);
+  out->resize(old_size + bytes);
+  for (size_t i = 0; i < samples.size(); ++i) {
+    const float value = static_cast<float>(static_cast<double>(samples[i]) / 32768.0);
+    std::memcpy(out->data() + old_size + i * sizeof(float), &value, sizeof(float));
+  }
 }
 
 // ---- COM shortcuts (IShellLinkW + IPersistFile) -----------------------------
@@ -335,6 +455,325 @@ bool CreateShortcutFile(const std::wstring& lnk_path,
   return ok;
 }
 
+// ---- Tray icon badge (recording / idle visual state) ----------------------
+
+void SetMaskBitZero(std::vector<uint8_t>* mask,
+                    int stride_bytes,
+                    int width,
+                    int height,
+                    int x,
+                    int y) {
+  if (x < 0 || y < 0 || x >= width || y >= height) return;
+  const size_t index = static_cast<size_t>(y) * static_cast<size_t>(stride_bytes) +
+                       static_cast<size_t>(x / 8);
+  if (index >= mask->size()) return;
+  const int bit = 7 - (x % 8);
+  (*mask)[index] = static_cast<uint8_t>((*mask)[index] & ~(1u << bit));
+}
+
+HICON CreateRecordingIcon(HICON base) {
+  if (base == nullptr) return nullptr;
+  ICONINFO info{};
+  if (!::GetIconInfo(base, &info)) return nullptr;
+  HICON result = nullptr;
+  BITMAP bm{};
+  if (info.hbmColor != nullptr && ::GetObjectW(info.hbmColor, static_cast<int>(sizeof(bm)), &bm) != 0 &&
+      bm.bmWidth > 0 && bm.bmHeight > 0) {
+    const int w = static_cast<int>(bm.bmWidth);
+    const int h = static_cast<int>(bm.bmHeight);
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    HDC screen = ::GetDC(nullptr);
+    std::vector<uint8_t> pixels(static_cast<size_t>(w) * static_cast<size_t>(h) * 4, 0);
+    if (screen != nullptr &&
+        ::GetDIBits(screen, info.hbmColor, 0, static_cast<UINT>(h), pixels.data(), &bi,
+                    DIB_RGB_COLORS) != 0) {
+      const int radius = std::max(3, w / 5);
+      const int cx = w - radius - 1;
+      const int cy = h - radius - 1;
+      for (int y = cy - radius; y <= cy + radius; ++y) {
+        for (int x = cx - radius; x <= cx + radius; ++x) {
+          if (x < 0 || y < 0 || x >= w || y >= h) continue;
+          const int dx = x - cx;
+          const int dy = y - cy;
+          if (dx * dx + dy * dy <= radius * radius) {
+            uint8_t* px = &pixels[(static_cast<size_t>(y) * static_cast<size_t>(w) +
+                                   static_cast<size_t>(x)) * 4];
+            px[0] = 0x2A;  // B
+            px[1] = 0x2A;  // G
+            px[2] = 0xEF;  // R (recording red)
+            px[3] = 0xFF;  // A
+          }
+        }
+      }
+      void* bits = nullptr;
+      HBITMAP color = ::CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+      if (color != nullptr && bits != nullptr) {
+        std::memcpy(bits, pixels.data(), pixels.size());
+        const int mask_stride = ((w + 15) / 16) * 2;
+        std::vector<uint8_t> mask_bits(static_cast<size_t>(mask_stride) * static_cast<size_t>(h), 0);
+        if (info.hbmMask != nullptr) {
+          BITMAPINFO mbi{};
+          mbi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+          mbi.bmiHeader.biWidth = w;
+          mbi.bmiHeader.biHeight = -h;
+          mbi.bmiHeader.biPlanes = 1;
+          mbi.bmiHeader.biBitCount = 1;
+          mbi.bmiHeader.biCompression = BI_RGB;
+          ::GetDIBits(screen, info.hbmMask, 0, static_cast<UINT>(h), mask_bits.data(), &mbi,
+                      DIB_RGB_COLORS);
+        }
+        for (int y = cy - radius; y <= cy + radius; ++y) {
+          for (int x = cx - radius; x <= cx + radius; ++x) {
+            const int dx = x - cx;
+            const int dy = y - cy;
+            if (dx * dx + dy * dy <= radius * radius) {
+              SetMaskBitZero(&mask_bits, mask_stride, w, h, x, y);
+            }
+          }
+        }
+        HBITMAP mask = ::CreateBitmap(w, h, 1, 1, mask_bits.data());
+        if (mask != nullptr) {
+          ICONINFO ni{};
+          ni.fIcon = TRUE;
+          ni.hbmColor = color;
+          ni.hbmMask = mask;
+          result = ::CreateIconIndirect(&ni);
+          ::DeleteObject(mask);
+        }
+        ::DeleteObject(color);
+      }
+    }
+    if (screen != nullptr) ::ReleaseDC(nullptr, screen);
+  }
+  if (info.hbmColor != nullptr) ::DeleteObject(info.hbmColor);
+  if (info.hbmMask != nullptr) ::DeleteObject(info.hbmMask);
+  return result;
+}
+
+// ---- File dialog filter helpers --------------------------------------------
+
+void AppendFilterString(std::vector<wchar_t>* out, const wchar_t* text) {
+  if (out == nullptr || text == nullptr) return;
+  while (*text != L'\0') out->push_back(*text++);
+  out->push_back(L'\0');
+}
+
+// ---- Windows Media Foundation audio decoding -------------------------------
+
+struct MediaDecodeResult {
+  bool ok = false;
+  std::string error;
+  std::vector<uint8_t> float_le;
+  int duration_ms = 0;
+};
+
+void ConvertRawPcmBlock(const std::vector<uint8_t>& raw,
+                        int channels,
+                        int sample_rate,
+                        int bits,
+                        double* prev,
+                        double* pos,
+                        bool* init,
+                        std::vector<uint8_t>* float_out) {
+  if (raw.empty() || float_out == nullptr) return;
+  if (bits != 16) return;  // Caller checks bits before calling.
+  if (channels <= 0) channels = 1;
+  const size_t total_samples = raw.size() / sizeof(int16_t);
+  const size_t frames = total_samples / static_cast<size_t>(channels);
+  if (frames == 0) return;
+  std::vector<int16_t> interleaved(total_samples);
+  std::memcpy(interleaved.data(), raw.data(), total_samples * sizeof(int16_t));
+  std::vector<int16_t> mono;
+  mono.reserve(frames + 8);
+  ConvertPcm16ToMono16(interleaved.data(), frames, channels, sample_rate, prev, pos, init, &mono);
+  AppendFloat32Bytes(mono, float_out);
+}
+
+MediaDecodeResult DecodeAudioFileWithMediaFoundation(const std::string& utf8_path) {
+  MediaDecodeResult out;
+  const std::wstring path = Utf8ToWide(utf8_path);
+  if (path.empty()) {
+    out.error = "empty_path";
+    return out;
+  }
+  const HRESULT co_hr = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  const bool co_ok = SUCCEEDED(co_hr);
+  HRESULT hr = ::MFStartup(MF_VERSION, MFSTARTUP_LITE);
+  if (FAILED(hr)) {
+    out.error = "MFStartup failed " + WideToUtf8(HexHResult(hr));
+    if (co_ok) ::CoUninitialize();
+    return out;
+  }
+
+  {
+    ComOwner<IMFSourceReader> reader;
+    hr = ::MFCreateSourceReaderFromURL(path.c_str(), nullptr, &reader.p);
+    if (FAILED(hr) || !reader) {
+      out.error = "MFCreateSourceReaderFromURL failed " + WideToUtf8(HexHResult(hr));
+    } else {
+      reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE);
+      reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), TRUE);
+
+      // First try 16 kHz mono 16-bit PCM (the resampler in the SourceReader
+      // converts any decoded format to this directly).
+      ComOwner<IMFMediaType> wanted;
+      hr = ::MFCreateMediaType(&wanted.p);
+      if (SUCCEEDED(hr) && wanted) {
+        wanted->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+        wanted->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
+        wanted->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 1);
+        wanted->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 16000);
+        wanted->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+        hr = reader->SetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM),
+                                         nullptr, wanted.p);
+      }
+      if (FAILED(hr)) {
+        // Fallback: ask for PCM in the source's native rate/channels; we
+        // downmix and resample to 16 kHz mono ourselves.
+        ComOwner<IMFMediaType> pcm;
+        HRESULT hr2 = ::MFCreateMediaType(&pcm.p);
+        if (SUCCEEDED(hr2) && pcm) {
+          pcm->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+          pcm->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
+          hr = reader->SetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM),
+                                           nullptr, pcm.p);
+        } else {
+          hr = hr2;
+        }
+      }
+      if (FAILED(hr)) {
+        out.error = "unsupported_format " + WideToUtf8(HexHResult(hr));
+      } else {
+        ComOwner<IMFMediaType> current;
+        reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM),
+                                    &current.p);
+        int channels = 1;
+        int sample_rate = 16000;
+        int bits = 16;
+        GUID subtype{};
+        bool subtype_ok = false;
+        if (current) {
+          UINT32 v = 0;
+          if (SUCCEEDED(current->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &v)) && v > 0) {
+            channels = static_cast<int>(v);
+          }
+          if (SUCCEEDED(current->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &v)) && v > 0) {
+            sample_rate = static_cast<int>(v);
+          }
+          if (SUCCEEDED(current->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &v)) && v > 0) {
+            bits = static_cast<int>(v);
+          }
+          if (SUCCEEDED(current->GetGUID(MF_MT_SUBTYPE, &subtype))) {
+            subtype_ok = (::IsEqualGUID(subtype, MFAudioFormat_PCM) != 0);
+          }
+        }
+        if (!subtype_ok || bits != 16) {
+          out.error = "unsupported_decoded_format";
+        } else {
+          double prev = 0.0;
+          double pos = 0.0;
+          bool init = false;
+          std::vector<uint8_t> raw_pending;
+          std::vector<uint8_t> float_out;
+          bool read_error = false;
+          size_t iterations = 0;
+          for (;;) {
+            if (++iterations > 5000000) {
+              read_error = true;
+              out.error = "decode_timeout";
+              break;
+            }
+            DWORD stream_flags = 0;
+            DWORD stream_index = 0;
+            LONGLONG timestamp = 0;
+            ComOwner<IMFSample> sample;
+            hr = reader->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), 0,
+                                    &stream_index, &stream_flags, &timestamp, &sample.p);
+            if (FAILED(hr)) {
+              read_error = true;
+              out.error = "ReadSample failed " + WideToUtf8(HexHResult(hr));
+              break;
+            }
+            if ((stream_flags & MF_SOURCE_READERF_ERROR) != 0) {
+              read_error = true;
+              out.error = "ReadSample stream error";
+              break;
+            }
+            if ((stream_flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) != 0) {
+              // Flush anything pending with the old format, then update the
+              // format parameters from the new media type.
+              if (!raw_pending.empty()) {
+                ConvertRawPcmBlock(raw_pending, channels, sample_rate, bits, &prev, &pos, &init,
+                                   &float_out);
+                raw_pending.clear();
+              }
+              ComOwner<IMFMediaType> changed;
+              reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM),
+                                          &changed.p);
+              if (changed) {
+                UINT32 v = 0;
+                if (SUCCEEDED(changed->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &v)) && v > 0) {
+                  channels = static_cast<int>(v);
+                }
+                if (SUCCEEDED(changed->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &v)) && v > 0) {
+                  sample_rate = static_cast<int>(v);
+                }
+                if (SUCCEEDED(changed->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &v)) && v > 0) {
+                  bits = static_cast<int>(v);
+                }
+              }
+              if (bits != 16) {
+                read_error = true;
+                out.error = "unsupported_decoded_format";
+                break;
+              }
+            }
+            if (sample) {
+              ComOwner<IMFMediaBuffer> buffer;
+              if (SUCCEEDED(sample->ConvertToContiguousBuffer(&buffer.p)) && buffer) {
+                BYTE* data = nullptr;
+                DWORD max_len = 0;
+                DWORD cur_len = 0;
+                if (SUCCEEDED(buffer->Lock(&data, &max_len, &cur_len)) && data != nullptr) {
+                  const size_t old_size = raw_pending.size();
+                  raw_pending.resize(old_size + static_cast<size_t>(cur_len));
+                  std::memcpy(raw_pending.data() + old_size, data, static_cast<size_t>(cur_len));
+                  buffer->Unlock();
+                }
+              }
+            }
+            if ((stream_flags & MF_SOURCE_READERF_ENDOFSTREAM) != 0) break;
+          }
+          if (!read_error) {
+            if (!raw_pending.empty()) {
+              ConvertRawPcmBlock(raw_pending, channels, sample_rate, bits, &prev, &pos, &init,
+                                 &float_out);
+            }
+            if (float_out.empty()) {
+              out.error = "no_audio_decoded";
+            } else {
+              out.ok = true;
+              out.float_le = std::move(float_out);
+              const size_t samples = out.float_le.size() / sizeof(float);
+              out.duration_ms = static_cast<int>((samples * 1000) / 16000);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  ::MFShutdown();
+  if (co_ok) ::CoUninitialize();
+  return out;
+}
+
 }  // namespace
 
 struct DesktopNative::PillState {
@@ -343,15 +782,67 @@ struct DesktopNative::PillState {
   double level = 0.0;
   int state = 0;
   double phase = 0.0;
+  double history[11] = {0};
   bool dragging = false;
   bool moved = false;
   bool has_position = false;
   POINT press{0, 0};
   POINT offset{0, 0};
+
+  void PushLevel(double value) {
+    const double clamped = std::max(0.0, std::min(1.0, value));
+    for (int i = 0; i < 10; ++i) history[i] = history[i + 1];
+    history[10] = clamped;
+  }
 };
+
+struct DesktopNative::MicState {
+  DesktopNative* owner = nullptr;
+  HWAVEIN wavein = nullptr;
+  static constexpr int kBufferCount = 4;
+  static constexpr int kBufferBytes = 8192;
+  WAVEHDR headers[kBufferCount]{};
+  std::vector<int16_t> buffers[kBufferCount];
+  std::mutex mutex;
+  std::vector<uint8_t> pending;
+  std::atomic<bool> flush_posted{false};
+  std::atomic<bool> closing{false};
+  int channels = 1;
+  int sample_rate = 16000;
+  double prev = 0.0;
+  double pos = 0.0;
+  bool convert_init = false;
+  std::vector<int16_t> mono_scratch;
+};
+
+struct DesktopNative::TrayState {
+  NOTIFYICONDATAW nid{};
+  HICON icon_idle = nullptr;
+  HICON icon_recording = nullptr;
+  bool added = false;
+};
+
+struct DesktopNative::DecodePost {
+  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result;
+  MediaDecodeResult decoded;
+  std::string name;
+};
+
+namespace {
+
+struct DecodeThreadArgs {
+  HWND hwnd = nullptr;
+  std::shared_ptr<std::atomic<bool>> alive;
+  std::string path;
+  std::string name;
+  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result;
+};
+
+}  // namespace
 
 DesktopNative::DesktopNative(HWND main_window, flutter::BinaryMessenger* messenger)
     : main_window_(main_window) {
+  alive_ = std::make_shared<std::atomic<bool>>(true);
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       messenger, "com.parsgrand.voiceaccept/desktop",
       &flutter::StandardMethodCodec::GetInstance());
@@ -360,20 +851,55 @@ DesktopNative::DesktopNative(HWND main_window, flutter::BinaryMessenger* messeng
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
         HandleMethodCall(call, std::move(result));
       });
+
+  // v2.1.0: native microphone chunks (16 kHz mono s16le) to Dart.
+  mic_channel_ = std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
+      messenger, "com.parsgrand.voiceaccept/mic_events",
+      &flutter::StandardMethodCodec::GetInstance());
+  mic_channel_->SetStreamHandler(
+      std::make_unique<flutter::StreamHandlerFunctions<flutter::EncodableValue>>(
+          [this](const flutter::EncodableValue* arguments,
+                 std::unique_ptr<flutter::EventSink<flutter::EncodableValue>>&& events)
+              -> std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> {
+            (void)arguments;
+            mic_sink_ = std::move(events);
+            FlushMicPending();
+            return nullptr;
+          },
+          [this](const flutter::EncodableValue* arguments)
+              -> std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> {
+            (void)arguments;
+            mic_sink_.reset();
+            return nullptr;
+          }));
+
+  taskbar_created_message_ = ::RegisterWindowMessageW(L"TaskbarCreated");
+  InitTray();
 }
 
 DesktopNative::~DesktopNative() {
+  if (alive_) alive_->store(false);
   UnregisterHotkey();
+  StopMic();
+  mic_sink_.reset();
+  mic_channel_.reset();
+  mic_.reset();
   if (pill_ != nullptr && pill_->hwnd != nullptr) {
     ::KillTimer(pill_->hwnd, 1);
     ::DestroyWindow(pill_->hwnd);
     pill_->hwnd = nullptr;
   }
   pill_.reset();
+  DestroyTray();
+  channel_.reset();
 }
 
 void DesktopNative::NotifyDart(const char* method) {
   if (channel_) channel_->InvokeMethod(method, nullptr);
+}
+
+void DesktopNative::NotifyDartArgs(const char* method, const flutter::EncodableValue& args) {
+  if (channel_) channel_->InvokeMethod(method, std::make_unique<flutter::EncodableValue>(args));
 }
 
 bool DesktopNative::HandleWindowMessage(HWND window,
@@ -381,11 +907,64 @@ bool DesktopNative::HandleWindowMessage(HWND window,
                                         WPARAM wparam,
                                         LPARAM lparam) {
   (void)window;
-  (void)lparam;
   if (message == WM_HOTKEY && hotkey_registered_ &&
       static_cast<int>(wparam) == kHotkeyId) {
     NotifyDart("onGlobalHotkey");
+    if (hotkey_push_to_talk_ && !ptt_poll_active_) {
+      ptt_poll_active_ = true;
+      ::SetTimer(main_window_, kPttPollTimerId, 25, nullptr);
+    }
     return true;
+  }
+  if (message == WM_TIMER && static_cast<UINT_PTR>(wparam) == kPttPollTimerId) {
+    CheckPushToTalkRelease();
+    return true;
+  }
+  if (message == kMsgMicData) {
+    FlushMicPending();
+    return true;
+  }
+  if (message == kMsgDecodeDone) {
+    std::unique_ptr<DecodePost> post(reinterpret_cast<DecodePost*>(lparam));
+    if (post && post->result) {
+      if (!post->decoded.ok) {
+        const std::string err = post->decoded.error.empty() ? std::string("decode_failed")
+                                                           : post->decoded.error;
+        post->result->Error("decode_failed", err);
+      } else {
+        flutter::EncodableMap map;
+        map[Ev("ok")] = flutter::EncodableValue(true);
+        std::vector<uint8_t> sample_bytes = std::move(post->decoded.float_le);
+        map[Ev("samples")] = flutter::EncodableValue(sample_bytes);
+        map[Ev("sampleRate")] = flutter::EncodableValue(static_cast<int32_t>(16000));
+        map[Ev("durationMs")] = flutter::EncodableValue(static_cast<int32_t>(post->decoded.duration_ms));
+        map[Ev("decoder")] = Ev("mf");
+        map[Ev("name")] = flutter::EncodableValue(post->name);
+        post->result->Success(flutter::EncodableValue(map));
+      }
+    }
+    return true;
+  }
+  if (message == kTrayCallbackMessage) {
+    const UINT event_id = static_cast<UINT>(LOWORD(lparam));
+    if (event_id == WM_RBUTTONUP || event_id == WM_CONTEXTMENU) {
+      ShowTrayMenu();
+    } else if (event_id == WM_LBUTTONDBLCLK || event_id == WM_LBUTTONUP) {
+      ShowMainWindow();
+    }
+    return true;
+  }
+  if (taskbar_created_message_ != 0 && message == taskbar_created_message_) {
+    if (tray_) {
+      // Explorer restarted: re-add the tray icon.
+      ::Shell_NotifyIconW(NIM_ADD, &tray_->nid);
+      tray_->added = true;
+    }
+    return true;
+  }
+  if (message == WM_COMMAND) {
+    const int id = static_cast<int>(LOWORD(wparam));
+    if (HandleTrayCommand(id)) return true;
   }
   return false;
 }
@@ -435,7 +1014,8 @@ void DesktopNative::HandleMethodCall(
   }
   if (method == "registerHotkey") {
     const std::string hotkey = args != nullptr ? MapString(*args, "hotkey") : std::string();
-    result->Success(flutter::EncodableValue(RegisterHotkey(hotkey)));
+    const std::string mode = args != nullptr ? MapString(*args, "mode") : std::string("toggle");
+    result->Success(flutter::EncodableValue(RegisterHotkey(hotkey, mode)));
     return;
   }
   if (method == "unregisterHotkey") {
@@ -451,7 +1031,7 @@ void DesktopNative::HandleMethodCall(
   }
   if (method == "createShortcut") {
     const std::string exe = args != nullptr ? MapString(*args, "executablePath") : std::string();
-    std::string icon = args != nullptr ? MapString(*args, "iconPath") : std::string();
+    const std::string icon = args != nullptr ? MapString(*args, "iconPath") : std::string();
     const bool include_desktop = args != nullptr ? MapBool(*args, "includeDesktop", true) : true;
     const bool include_start_menu = args != nullptr ? MapBool(*args, "includeStartMenu", true) : true;
     result->Success(flutter::EncodableValue(
@@ -465,10 +1045,72 @@ void DesktopNative::HandleMethodCall(
         flutter::EncodableValue(RemoveShortcuts(include_desktop, include_start_menu)));
     return;
   }
+  // ---- v2.1.0 native Windows features -------------------------------------
+  if (method == "pickFile") {
+    const std::string kind = args != nullptr ? MapString(*args, "kind") : std::string("audio");
+    result->Success(PickFile(kind));
+    return;
+  }
+  if (method == "micListDevices") {
+    result->Success(flutter::EncodableValue(ListMicDevices()));
+    return;
+  }
+  if (method == "micStart") {
+    const std::string device = args != nullptr ? MapString(*args, "device") : std::string();
+    const int sample_rate = args != nullptr ? static_cast<int>(MapDouble(*args, "sampleRate", 16000.0)) : 16000;
+    result->Success(flutter::EncodableValue(StartMic(device, sample_rate)));
+    return;
+  }
+  if (method == "micStop") {
+    FlushMicPending();
+    StopMic();
+    result->Success();
+    return;
+  }
+  if (method == "setStartup") {
+    const bool enabled = args != nullptr ? MapBool(*args, "enabled", false) : false;
+    const bool ok = SetStartup(enabled);
+    flutter::EncodableMap map;
+    map[Ev("ok")] = flutter::EncodableValue(ok);
+    map[Ev("message")] = Ev(ok ? "" : "startup_registry_failed");
+    result->Success(flutter::EncodableValue(map));
+    return;
+  }
+  if (method == "getStartup") {
+    result->Success(flutter::EncodableValue(GetStartup()));
+    return;
+  }
+  if (method == "setTrayState") {
+    const std::string state = args != nullptr ? MapString(*args, "state") : std::string();
+    SetTrayState(state);
+    result->Success();
+    return;
+  }
+  if (method == "setLastText") {
+    const std::string text = args != nullptr ? MapString(*args, "text") : std::string();
+    SetLastText(text);
+    result->Success();
+    return;
+  }
+  if (method == "setTrayLanguage") {
+    const std::string language = args != nullptr ? MapString(*args, "language") : std::string();
+    SetTrayLanguage(language);
+    result->Success();
+    return;
+  }
+  if (method == "decodeAudioFile") {
+    const std::string path = args != nullptr ? MapString(*args, "path") : std::string();
+    if (path.empty()) {
+      result->Error("bad_args", "path is empty");
+      return;
+    }
+    LaunchDecode(path, std::move(result));
+    return;
+  }
   result->NotImplemented();
 }
 
-// ---- Floating pill window ---------------------------------------------------
+// ---- Floating capsule window ------------------------------------------------
 
 LRESULT CALLBACK DesktopNative::PillWndProc(HWND window,
                                             UINT message,
@@ -616,19 +1258,19 @@ LRESULT CALLBACK DesktopNative::PillWndProc(HWND window,
         if (font != nullptr) ::DeleteObject(font);
       }
 
-      // Live RMS waveform bars (11 bars, teal -> blue).
+      // v2.1.0: live waveform bars from the REAL microphone RMS history fed
+      // by pillUpdate (11 most recent levels) — no synthetic sine animation.
       const int bars = 11;
       const int bar_w = 5;
       const int gap = 4;
       const int total_w = bars * bar_w + (bars - 1) * gap;
       const int start_x = 96 + (w - 96 - 8 - total_w) / 2;
       const int max_h = h - 20;
-      double amp = state->level;
-      if (paused || transcribing || done || state->state == 0) amp = 0.0;
+      const bool live = active && !paused;
       for (int i = 0; i < bars; i++) {
-        const double wave =
-            0.35 + 0.65 * (0.5 + 0.5 * std::sin(static_cast<double>(i) * 0.82 + state->phase * 1.8));
-        int bar_h = static_cast<int>(4.0 + amp * (max_h - 4.0) * wave);
+        double amp = live ? state->history[i] : 0.0;
+        amp = std::max(0.0, std::min(1.0, amp));
+        int bar_h = static_cast<int>(3.0 + amp * static_cast<double>(max_h - 3));
         if (bar_h > max_h) bar_h = max_h;
         if (bar_h < 3) bar_h = 3;
         const int x = start_x + i * (bar_w + gap);
@@ -677,8 +1319,12 @@ bool DesktopNative::ShowPill(double level, const std::string& state) {
     if (pill_->hwnd == nullptr) return false;
     ::SetLayeredWindowAttributes(pill_->hwnd, 0, 238, LWA_ALPHA);
   }
+  if (pill_->state != ParsePillState(state) || ParsePillState(state) == 1) {
+    for (int i = 0; i < 11; ++i) pill_->history[i] = 0.0;
+  }
   pill_->level = std::max(0.0, std::min(1.0, level));
   pill_->state = ParsePillState(state);
+  pill_->PushLevel(pill_->level);
   RECT work{};
   ::SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
   int x = work.left + ((work.right - work.left) - kPillWidth) / 2;
@@ -710,6 +1356,7 @@ void DesktopNative::UpdatePill(double level, const std::string& state) {
   if (pill_ == nullptr) return;
   pill_->level = std::max(0.0, std::min(1.0, level));
   pill_->state = ParsePillState(state);
+  pill_->PushLevel(pill_->level);
   if (pill_->hwnd != nullptr) ::InvalidateRect(pill_->hwnd, nullptr, FALSE);
 }
 
@@ -719,7 +1366,9 @@ void DesktopNative::HidePill() {
   ::ShowWindow(pill_->hwnd, SW_HIDE);
 }
 
-bool DesktopNative::RegisterHotkey(const std::string& hotkey) {
+// ---- Global hotkey + Push-to-Talk ------------------------------------------
+
+bool DesktopNative::RegisterHotkey(const std::string& hotkey, const std::string& mode) {
   UnregisterHotkey();
   UINT mods = 0;
   UINT vk = 0;
@@ -728,13 +1377,54 @@ bool DesktopNative::RegisterHotkey(const std::string& hotkey) {
     return false;
   }
   hotkey_registered_ = true;
+  hotkey_vk_ = vk;
+  hotkey_mods_ = mods;
+  hotkey_push_to_talk_ = (mode == "pushToTalk");
   return true;
 }
 
 void DesktopNative::UnregisterHotkey() {
+  if (ptt_poll_active_) {
+    ::KillTimer(main_window_, kPttPollTimerId);
+    ptt_poll_active_ = false;
+  }
+  hotkey_push_to_talk_ = false;
   if (!hotkey_registered_) return;
   ::UnregisterHotKey(main_window_, kHotkeyId);
   hotkey_registered_ = false;
+}
+
+void DesktopNative::CheckPushToTalkRelease() {
+  if (!hotkey_registered_ || !hotkey_push_to_talk_) {
+    if (ptt_poll_active_) {
+      ::KillTimer(main_window_, kPttPollTimerId);
+      ptt_poll_active_ = false;
+    }
+    return;
+  }
+  bool still_down = (::GetAsyncKeyState(static_cast<int>(hotkey_vk_)) & 0x8000) != 0;
+  if (still_down) {
+    if ((hotkey_mods_ & MOD_CONTROL) != 0 &&
+        (::GetAsyncKeyState(VK_CONTROL) & 0x8000) == 0) {
+      still_down = false;
+    }
+    if ((hotkey_mods_ & MOD_SHIFT) != 0 && (::GetAsyncKeyState(VK_SHIFT) & 0x8000) == 0) {
+      still_down = false;
+    }
+    if ((hotkey_mods_ & MOD_ALT) != 0 && (::GetAsyncKeyState(VK_MENU) & 0x8000) == 0) {
+      still_down = false;
+    }
+    if ((hotkey_mods_ & MOD_WIN) != 0 &&
+        (::GetAsyncKeyState(VK_LWIN) & 0x8000) == 0 &&
+        (::GetAsyncKeyState(VK_RWIN) & 0x8000) == 0) {
+      still_down = false;
+    }
+  }
+  if (!still_down) {
+    ::KillTimer(main_window_, kPttPollTimerId);
+    ptt_poll_active_ = false;
+    NotifyDart("onGlobalHotkeyUp");
+  }
 }
 
 flutter::EncodableMap DesktopNative::InjectText(const std::string& text,
@@ -883,4 +1573,466 @@ flutter::EncodableMap DesktopNative::RemoveShortcuts(bool include_desktop,
   map[Ev("message")] = flutter::EncodableValue(WideToUtf8(first_error));
   map[Ev("removedCount")] = flutter::EncodableValue(static_cast<int64_t>(removed));
   return map;
+}
+
+// ---- v2.1.0: native Windows file picker -----------------------------------
+
+flutter::EncodableValue DesktopNative::PickFile(const std::string& kind) {
+  wchar_t file[MAX_PATH * 4] = {0};
+  std::vector<wchar_t> filter;
+  std::wstring title = L"انتخاب فایل";
+  if (kind == "backup") {
+    title = L"انتخاب فایل پشتیبان";
+    AppendFilterString(&filter, L"فایل پشتیبان VoiceAccept (*.vab)");
+    AppendFilterString(&filter, L"*.vab");
+    AppendFilterString(&filter, L"همهٔ فایل‌ها (*.*)");
+    AppendFilterString(&filter, L"*.*");
+  } else if (kind == "dictionary") {
+    title = L"انتخاب فایل واژه‌نامه";
+    AppendFilterString(&filter, L"فایل متنی (*.txt;*.tsv;*.csv)");
+    AppendFilterString(&filter, L"*.txt;*.tsv;*.csv");
+    AppendFilterString(&filter, L"همهٔ فایل‌ها (*.*)");
+    AppendFilterString(&filter, L"*.*");
+  } else if (kind == "model") {
+    title = L"انتخاب فایل مدل";
+    AppendFilterString(&filter, L"مدل‌ها (*.bin;*.gguf;*.ggml;*.tzf;*.gz)");
+    AppendFilterString(&filter, L"*.bin;*.gguf;*.ggml;*.tzf;*.gz");
+    AppendFilterString(&filter, L"همهٔ فایل‌ها (*.*)");
+    AppendFilterString(&filter, L"*.*");
+  } else {
+    title = L"انتخاب فایل صوتی";
+    AppendFilterString(&filter, L"فایل‌های صوتی (*.wav;*.mp3;*.m4a;*.aac;*.wma;*.flac;*.ogg;*.opus;*.webm)");
+    AppendFilterString(&filter, L"*.wav;*.mp3;*.m4a;*.aac;*.wma;*.flac;*.ogg;*.opus;*.webm");
+    AppendFilterString(&filter, L"همهٔ فایل‌ها (*.*)");
+    AppendFilterString(&filter, L"*.*");
+  }
+  filter.push_back(L'\0');  // terminate the double-null filter list
+
+  OPENFILENAMEW ofn{};
+  ofn.lStructSize = sizeof(ofn);
+  ofn.hwndOwner = main_window_;
+  ofn.lpstrFilter = filter.data();
+  ofn.nFilterIndex = 1;
+  ofn.lpstrFile = file;
+  ofn.nMaxFile = static_cast<DWORD>(sizeof(file) / sizeof(file[0]));
+  ofn.lpstrTitle = title.c_str();
+  ofn.Flags = static_cast<DWORD>(OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR |
+                                 OFN_EXPLORER | OFN_HIDEREADONLY);
+  if (::GetOpenFileNameW(&ofn) == FALSE) {
+    return flutter::EncodableValue();  // cancelled
+  }
+  const std::wstring path(file);
+  const std::wstring name = BaseNameWide(path);
+  int64_t size = 0;
+  WIN32_FILE_ATTRIBUTE_DATA data{};
+  if (::GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data) != FALSE) {
+    ULARGE_INTEGER ul{};
+    ul.LowPart = data.nFileSizeLow;
+    ul.HighPart = data.nFileSizeHigh;
+    size = static_cast<int64_t>(ul.QuadPart);
+  }
+  flutter::EncodableMap map;
+  map[Ev("path")] = flutter::EncodableValue(WideToUtf8(path));
+  map[Ev("name")] = flutter::EncodableValue(WideToUtf8(name));
+  map[Ev("sizeBytes")] = flutter::EncodableValue(size);
+  return flutter::EncodableValue(map);
+}
+
+// ---- v2.1.0: native Windows microphone capture (waveIn) --------------------
+
+void CALLBACK DesktopNative::WaveInProc(HWAVEIN wavein,
+                                        UINT message,
+                                        DWORD_PTR instance,
+                                        DWORD_PTR param1,
+                                        DWORD_PTR param2) {
+  (void)wavein;
+  (void)param2;
+  if (message != WIM_DATA || instance == 0) return;
+  auto* state = reinterpret_cast<MicState*>(instance);
+  auto* header = reinterpret_cast<WAVEHDR*>(param1);
+  if (state == nullptr || header == nullptr || state->owner == nullptr) return;
+  state->owner->OnMicData(state, header);
+}
+
+flutter::EncodableList DesktopNative::ListMicDevices() {
+  flutter::EncodableList out;
+  const UINT count = ::waveInGetNumDevs();
+  for (UINT i = 0; i < count; ++i) {
+    WAVEINCAPSW caps{};
+    if (::waveInGetDeviceCapsW(i, &caps) == MMSYSERR_NOERROR) {
+      flutter::EncodableMap map;
+      map[Ev("index")] = flutter::EncodableValue(static_cast<int32_t>(i));
+      map[Ev("name")] = flutter::EncodableValue(WideToUtf8(caps.szPname));
+      out.push_back(flutter::EncodableValue(map));
+    }
+  }
+  return out;
+}
+
+bool DesktopNative::StartMic(const std::string& device, int sample_rate) {
+  (void)sample_rate;  // always converted to 16 kHz mono
+  StopMic();
+  if (mic_ == nullptr) mic_ = std::make_unique<MicState>();
+  mic_->owner = this;
+  mic_->closing.store(false);
+  mic_->flush_posted.store(false);
+  mic_->pending.clear();
+  mic_->prev = 0.0;
+  mic_->pos = 0.0;
+  mic_->convert_init = false;
+
+  UINT device_index = WAVE_MAPPER;
+  if (device.rfind("winmic:", 0) == 0) {
+    const std::string rest = device.substr(7);
+    if (!rest.empty() && rest != "default") {
+      char* end = nullptr;
+      const long parsed = std::strtol(rest.c_str(), &end, 10);
+      if (end != rest.c_str() && *end == '\0' && parsed >= 0) {
+        device_index = static_cast<UINT>(parsed);
+      }
+    }
+  }
+
+  const int rates[] = {16000, 48000, 44100, 32000, 22050, 8000};
+  const int channel_options[] = {1, 2};
+  WAVEFORMATEX chosen{};
+  bool opened = false;
+  for (size_t r = 0; r < sizeof(rates) / sizeof(rates[0]) && !opened; ++r) {
+    for (size_t c = 0; c < sizeof(channel_options) / sizeof(channel_options[0]) && !opened; ++c) {
+      WAVEFORMATEX wfx{};
+      wfx.wFormatTag = WAVE_FORMAT_PCM;
+      wfx.nChannels = static_cast<WORD>(channel_options[c]);
+      wfx.nSamplesPerSec = static_cast<DWORD>(rates[r]);
+      wfx.wBitsPerSample = 16;
+      wfx.nBlockAlign = static_cast<WORD>(channel_options[c] * 2);
+      wfx.nAvgBytesPerSec = static_cast<DWORD>(rates[r] * channel_options[c] * 2);
+      wfx.cbSize = 0;
+      HWAVEIN handle = nullptr;
+      const MMRESULT mr = ::waveInOpen(
+          &handle, device_index, &wfx,
+          reinterpret_cast<DWORD_PTR>(&DesktopNative::WaveInProc),
+          reinterpret_cast<DWORD_PTR>(mic_.get()), CALLBACK_FUNCTION);
+      if (mr == MMSYSERR_NOERROR && handle != nullptr) {
+        mic_->wavein = handle;
+        chosen = wfx;
+        opened = true;
+      }
+    }
+  }
+  if (!opened) return false;
+  mic_->channels = static_cast<int>(chosen.nChannels);
+  mic_->sample_rate = static_cast<int>(chosen.nSamplesPerSec);
+  for (int i = 0; i < MicState::kBufferCount; ++i) {
+    mic_->buffers[i].assign(static_cast<size_t>(MicState::kBufferBytes / 2), 0);
+    WAVEHDR& hdr = mic_->headers[i];
+    std::memset(&hdr, 0, sizeof(hdr));
+    hdr.lpData = reinterpret_cast<LPSTR>(mic_->buffers[i].data());
+    hdr.dwBufferLength = static_cast<DWORD>(MicState::kBufferBytes);
+    if (::waveInPrepareHeader(mic_->wavein, &hdr, static_cast<UINT>(sizeof(WAVEHDR))) !=
+        MMSYSERR_NOERROR) {
+      StopMic();
+      return false;
+    }
+    if (::waveInAddBuffer(mic_->wavein, &hdr, static_cast<UINT>(sizeof(WAVEHDR))) !=
+        MMSYSERR_NOERROR) {
+      StopMic();
+      return false;
+    }
+  }
+  if (::waveInStart(mic_->wavein) != MMSYSERR_NOERROR) {
+    StopMic();
+    return false;
+  }
+  return true;
+}
+
+void DesktopNative::StopMic() {
+  if (mic_ == nullptr) return;
+  mic_->closing.store(true);
+  HWAVEIN handle = mic_->wavein;
+  if (handle != nullptr) {
+    ::waveInStop(handle);
+    ::waveInReset(handle);
+  }
+  std::lock_guard<std::mutex> lock(mic_->mutex);
+  if (handle != nullptr) {
+    for (int i = 0; i < MicState::kBufferCount; ++i) {
+      if ((mic_->headers[i].dwFlags & WHDR_PREPARED) != 0) {
+        ::waveInUnprepareHeader(handle, &mic_->headers[i], static_cast<UINT>(sizeof(WAVEHDR)));
+      }
+      mic_->headers[i].dwFlags = 0;
+    }
+    mic_->wavein = nullptr;
+    ::waveInClose(handle);
+  }
+  mic_->pending.clear();
+  mic_->flush_posted.store(false);
+}
+
+void DesktopNative::OnMicData(MicState* state, void* header_ptr) {
+  if (state == nullptr || header_ptr == nullptr) return;
+  auto* header = static_cast<WAVEHDR*>(header_ptr);
+  std::lock_guard<std::mutex> lock(state->mutex);
+  if (state->closing.load() || state->wavein == nullptr) return;
+  const DWORD recorded = header->dwBytesRecorded;
+  if (recorded >= 2 && header->lpData != nullptr) {
+    const int channels = state->channels > 0 ? state->channels : 1;
+    const size_t total_samples = static_cast<size_t>(recorded / 2);
+    const size_t frames = total_samples / static_cast<size_t>(channels);
+    state->mono_scratch.clear();
+    ConvertPcm16ToMono16(reinterpret_cast<const int16_t*>(header->lpData), frames, channels,
+                         state->sample_rate, &state->prev, &state->pos, &state->convert_init,
+                         &state->mono_scratch);
+    AppendInt16Bytes(state->mono_scratch, &state->pending);
+  }
+  ::waveInAddBuffer(state->wavein, header, static_cast<UINT>(sizeof(WAVEHDR)));
+  if (!state->flush_posted.exchange(true)) {
+    ::PostMessageW(main_window_, kMsgMicData, 0, 0);
+  }
+}
+
+void DesktopNative::FlushMicPending() {
+  if (mic_ == nullptr) return;
+  // Keep the pending bytes until Dart attaches its EventChannel listener.
+  if (!mic_sink_) return;
+  std::vector<uint8_t> data;
+  {
+    std::lock_guard<std::mutex> lock(mic_->mutex);
+    data.swap(mic_->pending);
+    mic_->flush_posted.store(false);
+  }
+  if (!data.empty()) {
+    mic_sink_->Success(flutter::EncodableValue(data));
+  }
+}
+
+// ---- v2.1.0: Windows startup (HKCU Run) ------------------------------------
+
+bool DesktopNative::SetStartup(bool enabled) {
+  HKEY key = nullptr;
+  if (::RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                        0, nullptr, 0, KEY_SET_VALUE | KEY_QUERY_VALUE, nullptr, &key,
+                        nullptr) != ERROR_SUCCESS ||
+      key == nullptr) {
+    return false;
+  }
+  bool ok = false;
+  if (enabled) {
+    wchar_t exe[MAX_PATH * 4] = {0};
+    const DWORD capacity = static_cast<DWORD>(sizeof(exe) / sizeof(exe[0]));
+    const DWORD len = ::GetModuleFileNameW(nullptr, exe, capacity);
+    if (len > 0 && len < capacity) {
+      const std::wstring value = L"\"" + std::wstring(exe, len) + L"\"";
+      const DWORD bytes = static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
+      ok = ::RegSetValueExW(key, L"VoiceAccept", 0, REG_SZ,
+                            reinterpret_cast<const BYTE*>(value.c_str()), bytes) == ERROR_SUCCESS;
+    }
+  } else {
+    const LONG result = ::RegDeleteValueW(key, L"VoiceAccept");
+    ok = (result == ERROR_SUCCESS || result == ERROR_FILE_NOT_FOUND);
+  }
+  ::RegCloseKey(key);
+  return ok;
+}
+
+std::string DesktopNative::GetStartup() {
+  HKEY key = nullptr;
+  if (::RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                      0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS ||
+      key == nullptr) {
+    return std::string();
+  }
+  wchar_t buf[1024] = {0};
+  DWORD size = static_cast<DWORD>(sizeof(buf));
+  DWORD type = 0;
+  std::string out;
+  if (::RegQueryValueExW(key, L"VoiceAccept", nullptr, &type, reinterpret_cast<BYTE*>(buf),
+                         &size) == ERROR_SUCCESS &&
+      (type == REG_SZ || type == REG_EXPAND_SZ)) {
+    std::wstring value(buf, static_cast<size_t>(size / sizeof(wchar_t)));
+    while (!value.empty() && value.back() == L'\0') value.pop_back();
+    if (value.size() >= 2 && value.front() == L'"' && value.back() == L'"') {
+      value = value.substr(1, value.size() - 2);
+    }
+    out = WideToUtf8(value);
+  }
+  ::RegCloseKey(key);
+  return out;
+}
+
+// ---- v2.1.0: system tray icon + right-click menu ---------------------------
+
+void DesktopNative::InitTray() {
+  tray_ = std::make_unique<TrayState>();
+  const HINSTANCE instance = ::GetModuleHandleW(nullptr);
+  tray_->icon_idle = ::LoadIconW(instance, MAKEINTRESOURCEW(IDI_APP_ICON));
+  tray_->icon_recording = CreateRecordingIcon(tray_->icon_idle);
+  tray_->nid.cbSize = sizeof(NOTIFYICONDATAW);
+  tray_->nid.hWnd = main_window_;
+  tray_->nid.uID = 1;
+  tray_->nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  tray_->nid.uCallbackMessage = kTrayCallbackMessage;
+  tray_->nid.hIcon = tray_->icon_idle;
+  const std::wstring tip = L"VoiceAccept — آماده";
+  ::wcsncpy_s(tray_->nid.szTip, _countof(tray_->nid.szTip), tip.c_str(), _TRUNCATE);
+  tray_->added = ::Shell_NotifyIconW(NIM_ADD, &tray_->nid) != FALSE;
+}
+
+void DesktopNative::DestroyTray() {
+  if (tray_ == nullptr) return;
+  if (tray_->added) {
+    ::Shell_NotifyIconW(NIM_DELETE, &tray_->nid);
+    tray_->added = false;
+  }
+  if (tray_->icon_recording != nullptr) {
+    ::DestroyIcon(tray_->icon_recording);
+    tray_->icon_recording = nullptr;
+  }
+  tray_.reset();
+}
+
+void DesktopNative::UpdateTrayIcon() {
+  if (tray_ == nullptr) return;
+  const bool recording = tray_state_ == L"recording";
+  HICON icon = recording && tray_->icon_recording != nullptr ? tray_->icon_recording : tray_->icon_idle;
+  tray_->nid.hIcon = icon;
+  const std::wstring tip = recording ? L"VoiceAccept — در حال ضبط" : L"VoiceAccept — آماده";
+  ::wcsncpy_s(tray_->nid.szTip, _countof(tray_->nid.szTip), tip.c_str(), _TRUNCATE);
+  if (tray_->added) {
+    ::Shell_NotifyIconW(NIM_MODIFY, &tray_->nid);
+  }
+}
+
+void DesktopNative::ShowTrayMenu() {
+  HMENU menu = ::CreatePopupMenu();
+  if (menu == nullptr) return;
+  const bool recording = tray_state_ == L"recording";
+  ::AppendMenuW(menu, static_cast<UINT>(MF_STRING), IDM_TRAY_TOGGLE,
+                recording ? L"توقف ضبط" : L"شروع ضبط");
+  ::AppendMenuW(menu, static_cast<UINT>(MF_STRING) | (last_text_.empty() ? static_cast<UINT>(MF_GRAYED) : 0u),
+                IDM_TRAY_COPY, L"کپی آخرین متن");
+  ::AppendMenuW(menu, static_cast<UINT>(MF_SEPARATOR), 0, nullptr);
+  HMENU lang = ::CreatePopupMenu();
+  if (lang != nullptr) {
+    ::AppendMenuW(lang, static_cast<UINT>(MF_STRING) | (tray_language_ == L"auto" ? static_cast<UINT>(MF_CHECKED) : 0u),
+                  IDM_TRAY_LANG_AUTO, L"خودکار");
+    ::AppendMenuW(lang, static_cast<UINT>(MF_STRING) | (tray_language_ == L"persian" ? static_cast<UINT>(MF_CHECKED) : 0u),
+                  IDM_TRAY_LANG_FA, L"فارسی");
+    ::AppendMenuW(lang, static_cast<UINT>(MF_STRING) | (tray_language_ == L"english" ? static_cast<UINT>(MF_CHECKED) : 0u),
+                  IDM_TRAY_LANG_EN, L"انگلیسی");
+    ::AppendMenuW(menu, static_cast<UINT>(MF_POPUP), reinterpret_cast<UINT_PTR>(lang), L"تغییر زبان");
+  }
+  ::AppendMenuW(menu, static_cast<UINT>(MF_SEPARATOR), 0, nullptr);
+  ::AppendMenuW(menu, static_cast<UINT>(MF_STRING), IDM_TRAY_OPEN, L"باز کردن");
+  ::AppendMenuW(menu, static_cast<UINT>(MF_STRING), IDM_TRAY_SETTINGS, L"تنظیمات");
+  ::AppendMenuW(menu, static_cast<UINT>(MF_SEPARATOR), 0, nullptr);
+  ::AppendMenuW(menu, static_cast<UINT>(MF_STRING), IDM_TRAY_EXIT, L"خروج");
+  POINT pt{};
+  ::GetCursorPos(&pt);
+  ::SetForegroundWindow(main_window_);
+  ::TrackPopupMenu(menu, static_cast<UINT>(TPM_RIGHTBUTTON | TPM_BOTTOMALIGN), pt.x, pt.y, 0,
+                   main_window_, nullptr);
+  ::PostMessageW(main_window_, WM_NULL, 0, 0);
+  ::DestroyMenu(menu);
+}
+
+bool DesktopNative::HandleTrayCommand(int command_id) {
+  switch (command_id) {
+    case IDM_TRAY_TOGGLE:
+      NotifyDart("onTrayToggle");
+      return true;
+    case IDM_TRAY_COPY:
+      if (!last_text_.empty() && SetClipboardUnicode(main_window_, last_text_)) {
+        NotifyDart("onTrayCopied");
+      }
+      return true;
+    case IDM_TRAY_LANG_AUTO:
+      tray_language_ = L"auto";
+      NotifyDartArgs("onTrayLanguage", Ev("auto"));
+      return true;
+    case IDM_TRAY_LANG_FA:
+      tray_language_ = L"persian";
+      NotifyDartArgs("onTrayLanguage", Ev("persian"));
+      return true;
+    case IDM_TRAY_LANG_EN:
+      tray_language_ = L"english";
+      NotifyDartArgs("onTrayLanguage", Ev("english"));
+      return true;
+    case IDM_TRAY_OPEN:
+      ShowMainWindow();
+      return true;
+    case IDM_TRAY_SETTINGS:
+      ShowMainWindow();
+      NotifyDart("onOpenSettings");
+      return true;
+    case IDM_TRAY_EXIT:
+      if (main_window_ != nullptr) ::PostMessageW(main_window_, WM_CLOSE, 0, 0);
+      return true;
+    default:
+      return false;
+  }
+}
+
+void DesktopNative::ShowMainWindow() {
+  if (main_window_ == nullptr) return;
+  ::ShowWindow(main_window_, SW_SHOWNORMAL);
+  ::ShowWindow(main_window_, SW_RESTORE);
+  ::SetForegroundWindow(main_window_);
+  ::BringWindowToTop(main_window_);
+}
+
+void DesktopNative::SetTrayState(const std::string& state) {
+  tray_state_ = state == "recording" ? L"recording" : L"idle";
+  UpdateTrayIcon();
+}
+
+void DesktopNative::SetTrayLanguage(const std::string& language) {
+  if (language == "persian") {
+    tray_language_ = L"persian";
+  } else if (language == "english") {
+    tray_language_ = L"english";
+  } else {
+    tray_language_ = L"auto";
+  }
+}
+
+void DesktopNative::SetLastText(const std::string& text) {
+  last_text_ = Utf8ToWide(text);
+}
+
+// ---- v2.1.0: Media Foundation decode worker thread -------------------------
+
+void DesktopNative::LaunchDecode(
+    const std::string& path,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  auto* args = new DecodeThreadArgs();
+  args->hwnd = main_window_;
+  args->alive = alive_;
+  args->path = path;
+  args->name = WideToUtf8(BaseNameWide(Utf8ToWide(path)));
+  args->result = std::move(result);
+  const uintptr_t handle = _beginthreadex(nullptr, 0, &DesktopNative::DecodeThreadProc, args, 0,
+                                          nullptr);
+  if (handle == 0) {
+    auto res = std::move(args->result);
+    delete args;
+    if (res) res->Error("decode_thread_failed", "could not start decoder thread");
+    return;
+  }
+  ::CloseHandle(reinterpret_cast<HANDLE>(handle));
+}
+
+unsigned __stdcall DesktopNative::DecodeThreadProc(void* param) {
+  std::unique_ptr<DecodeThreadArgs> args(static_cast<DecodeThreadArgs*>(param));
+  if (!args || !args->alive) return 0;
+  MediaDecodeResult decoded = DecodeAudioFileWithMediaFoundation(args->path);
+  if (!args->alive->load()) return 0;
+  auto* post = new DecodePost();
+  post->result = std::move(args->result);
+  post->decoded = std::move(decoded);
+  post->name = args->name;
+  if (::PostMessageW(args->hwnd, kMsgDecodeDone, 0, reinterpret_cast<LPARAM>(post)) == FALSE) {
+    delete post;
+  }
+  return 0;
 }

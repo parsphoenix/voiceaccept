@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import '../system_integration/desktop_support.dart';
 import '../system_integration/desktop_tools.dart';
 import 'audio_capture.dart';
+import 'windows_native_mic.dart';
 
 /// Converts raw 16-bit signed little-endian mono PCM bytes into 50 ms
 /// [AudioCapturePacket]s (800 samples at 16 kHz) — identical packet size and
@@ -157,6 +158,11 @@ class DesktopMicRecorder {
   Process? _process;
   bool _running = false;
   bool _disposed = false;
+
+  /// v2.1.0: native Windows `waveIn` recorder (no ffmpeg needed).
+  WindowsNativeMicRecorder? _native;
+  StreamSubscription<AudioCapturePacket>? _nativeSub;
+  String? _nativeError;
 
   /// Monotonic run id: an exit callback from a previous (stopped) process
   /// must never mutate the state of a newer recording session.
@@ -355,10 +361,57 @@ class DesktopMicRecorder {
       throw AudioCaptureException('ضبط‌کنندهٔ میکروفن بسته شده است؛ برنامه را دوباره باز کنید.');
     }
     if (_running) return;
+    if (!enabled) {
+      throw AudioCaptureException(
+        'میکروفن دسکتاپ در تنظیمات غیرفعال شده است؛ برای فعال‌سازی به تنظیمات ← دسکتاپ بروید.',
+      );
+    }
+
+    // v2.1.0: on Windows live capture is native (Win32 waveIn) — no ffmpeg
+    // required. ffmpeg (dshow) stays as an optional fallback when the device
+    // id was explicitly `dshow:...` or when the native capture fails and an
+    // ffmpeg binary is installed.
+    if (support.isWindows && Platform.isWindows && processLauncher == null) {
+      final selected = deviceId?.trim() ?? '';
+      if (selected.isEmpty || selected.startsWith('winmic:')) {
+        try {
+          final native = WindowsNativeMicRecorder(
+            sampleRate: sampleRate,
+            deviceId: selected.isEmpty ? 'winmic:default' : selected,
+          );
+          await native.start();
+          if (_disposed) {
+            await native.dispose();
+            return;
+          }
+          final nativeRunId = ++_runId;
+          _native = native;
+          _nativeError = null;
+          _running = true;
+          _packetizer = null;
+          _nativeSub = native.packets.listen(
+            _emitPacket,
+            onError: (Object error) {
+              if (nativeRunId == _runId && _running) _handleNativeFailure(nativeRunId, error);
+            },
+            cancelOnError: false,
+          );
+          return;
+        } catch (e) {
+          _nativeError = e is AudioCaptureException ? e.message : '$e';
+          // Fall through to the optional ffmpeg (dshow) fallback below.
+        }
+      }
+    }
+
     final DesktopMicCommand command;
     try {
       command = await resolveCommand(sampleRate: sampleRate);
     } on AudioCaptureException {
+      if (_nativeError != null && support.isWindows) {
+        throw AudioCaptureException(
+            '${_nativeError!}؛ و fallback اختیاری ffmpeg هم روی سیستم پیدا نشد.');
+      }
       rethrow;
     } catch (e) {
       throw AudioCaptureException('آماده‌سازی ضبط‌کنندهٔ میکروفن ناموفق بود: $e');
@@ -474,6 +527,19 @@ class DesktopMicRecorder {
     unawaited(_cancelSubscriptions());
   }
 
+  void _handleNativeFailure(int runId, Object error) {
+    if (runId != _runId || !_running) return;
+    _running = false;
+    final native = _native;
+    _native = null;
+    final sub = _nativeSub;
+    _nativeSub = null;
+    unawaited(sub?.cancel());
+    if (native != null) unawaited(native.dispose().then((_) {}, onError: (_) {}));
+    _emitError(AudioCaptureException(
+        error is AudioCaptureException ? error.message : 'جریان میکروفن ویندوز قطع شد: $error'));
+  }
+
   Future<void> _cancelSubscriptions() async {
     final out = _stdoutSub;
     final err = _stderrSub;
@@ -489,8 +555,20 @@ class DesktopMicRecorder {
 
   Future<void> stop() async {
     _runId++;
-    if (!_running && _process == null) return;
+    final native = _native;
+    final nativeSub = _nativeSub;
+    _native = null;
+    _nativeSub = null;
+    if (!_running && _process == null && native == null) return;
     _running = false;
+    if (native != null) {
+      try {
+        await nativeSub?.cancel();
+      } catch (_) {}
+      try {
+        await native.dispose();
+      } catch (_) {}
+    }
     final process = _process;
     _process = null;
     final tail = _packetizer?.flush();

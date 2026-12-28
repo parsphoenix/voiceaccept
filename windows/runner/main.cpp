@@ -2,8 +2,34 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <algorithm>
+
 #include "flutter_window.h"
 #include "utils.h"
+
+namespace {
+
+// v2.1.0: standard compact window size that always fits inside the monitor's
+// work area (e.g. 1366x768 or smaller laptop screens) — no part of the window
+// can end up off-screen or under the taskbar.
+Win32Window::Size ResolveInitialWindowSize(const RECT& work) {
+  const int work_w = work.right - work.left;
+  const int work_h = work.bottom - work.top;
+  int width = std::min(430, std::max(340, work_w - 48));
+  int height = std::min(760, std::max(520, work_h - 56));
+  if (work_w > 0 && width > work_w) width = work_w;
+  if (work_h > 0 && height > work_h) height = work_h;
+  return Win32Window::Size(width, height);
+}
+
+Win32Window::Point ResolveInitialWindowOrigin(const RECT& work, const Win32Window::Size& size) {
+  const int work_w = work.right - work.left;
+  const int x = work.left + std::max(0, (work_w - size.width) / 2);
+  const int y = work.top + 16;
+  return Win32Window::Point(x, y);
+}
+
+}  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
@@ -31,9 +57,29 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  // v2.0.0: mobile-sized initial window (420×840), resizable.
-  Win32Window::Size size(420, 840);
+  // v2.1.0: compact default size clamped to the current monitor's work area
+  // (SPI_GETWORKAREA) so small screens (1366x768, 1280x720) never clip the
+  // window. Falls back to 430x760 if the work area cannot be queried.
+  RECT work{};
+  int work_w = 0;
+  int work_h = 0;
+  if (::SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0) != FALSE) {
+    work_w = work.right - work.left;
+    work_h = work.bottom - work.top;
+  } else {
+    work.left = 0;
+    work.top = 0;
+    work.right = 1366;
+    work.bottom = 768;
+    work_w = 1366;
+    work_h = 768;
+  }
+  const Win32Window::Size size = ResolveInitialWindowSize(work);
+  const Win32Window::Point origin = ResolveInitialWindowOrigin(work, size);
+  const std::string size_log = "wWinMain: window size " + std::to_string(size.width) + "x" +
+                               std::to_string(size.height) + " (work area " +
+                               std::to_string(work_w) + "x" + std::to_string(work_h) + ")";
+  StartupLogAppend(size_log.c_str());
   StartupLogAppend("wWinMain: before window.Create");
   const bool window_created = window.Create(L"VoiceAccept", origin, size);
   if (!window_created) {
