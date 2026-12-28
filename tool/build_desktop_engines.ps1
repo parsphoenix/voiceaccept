@@ -80,6 +80,9 @@ if (Has-Engine "tinyasr") {
   }
   Push-Location $BuildSrc
   try {
+    # v2.0.3: baseline x86-64 CPU for the shipped TinyASR library (no AVX2/
+    # native CPU instructions — older laptops like the Fujitsu A1530 may lack them).
+    if ([string]::IsNullOrWhiteSpace($env:RUSTFLAGS)) { $env:RUSTFLAGS = "-C target-cpu=x86-64" }
     cargo build --release --features c-api
     Assert-LastExit "cargo build (tinyasr)"
   } finally { Pop-Location }

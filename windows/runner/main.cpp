@@ -9,6 +9,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   // v2.0.2: first line of the startup log (best-effort, never throws).
   StartupLogAppend("wWinMain: enter");
+  // v2.0.3: log native crash codes (e.g. 0xC000001D illegal instruction) to
+  // the same startup.log file.
+  InstallCrashHandler();
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
@@ -40,13 +43,27 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   StartupLogAppend("wWinMain: window.Create succeeded");
   window.SetQuitOnClose(true);
 
+  // v2.0.3: belt-and-braces immediate show — never wait for a Flutter frame.
+  // On the user's Windows 10 laptop the first-frame callback never arrived and
+  // the window stayed hidden; this shows, paints, focuses and raises it now.
+  window.Show();
+  ::UpdateWindow(window.GetHandle());
+  ::SetForegroundWindow(window.GetHandle());
+  ::BringWindowToTop(window.GetHandle());
+  StartupLogAppend("wWinMain: window shown immediately (Show + UpdateWindow + SetForegroundWindow + BringWindowToTop)");
+
   ::MSG msg;
-  while (::GetMessage(&msg, nullptr, 0, 0)) {
+  BOOL get_message_result = 0;
+  while ((get_message_result = ::GetMessage(&msg, nullptr, 0, 0)) > 0) {
     ::TranslateMessage(&msg);
     ::DispatchMessage(&msg);
   }
 
-  StartupLogAppend("wWinMain: message loop ended");
+  if (get_message_result == -1) {
+    StartupLogAppend("wWinMain: message loop ended (GetMessage error -1)");
+  } else {
+    StartupLogAppend("wWinMain: message loop ended (WM_QUIT)");
+  }
   ::CoUninitialize();
   return EXIT_SUCCESS;
 }

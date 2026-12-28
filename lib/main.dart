@@ -10,6 +10,8 @@ import 'storage/history_audio_store.dart';
 import 'storage/history_retention.dart';
 import 'storage/models.dart';
 import 'storage/repositories.dart';
+import 'system_integration/desktop_integration.dart';
+import 'system_integration/desktop_support.dart';
 import 'system_integration/startup_log.dart';
 import 'ui/app_shell.dart';
 import 'ui/providers.dart';
@@ -86,16 +88,25 @@ Future<void> main() async {
   );
   StartupLog.log('runApp: returned');
 
-  // v2.0.2: never touch native engine libraries before the first frame. The
-  // Windows runner only calls Show() once Flutter renders its first frame, so
-  // the v2.0.1 synchronous probe before runApp could hide/crash the window.
+  // v2.0.2: never touch native engine libraries before the first frame.
+  // v2.0.3: the Windows runner now shows the window IMMEDIATELY (in OnCreate
+  // and right after window.Create, plus via the `showWindow` channel call
+  // below) instead of waiting for the engine's first-frame callback, which
+  // never fired on the user's Windows 10 laptop.
   WidgetsBinding.instance.addPostFrameCallback((_) {
     StartupLog.log('first frame rendered (post-frame callback)');
+    if (DesktopPlatformSupport.current().isDesktop) {
+      unawaited(DesktopNativeBridge.showWindow().then((visible) {
+        StartupLog.log('showWindow (native channel): ${visible ? 'visible' : 'not handled'}');
+      }));
+    }
   });
   scheduleDesktopEngineSelfCheckAfterFirstFrame(
     addPostFrameCallback: (cb) => WidgetsBinding.instance.addPostFrameCallback(cb),
-    selfCheck: safeDesktopEngineSelfCheck,
-    delay: const Duration(milliseconds: 400),
+    selfCheck: () => safeDesktopEngineSelfCheck(onLog: StartupLog.log),
+    // v2.0.3: 1.5 s safety delay so the window is fully on screen before any
+    // native engine DLL/SO is opened (and startup.log names the exact probe).
+    delay: const Duration(milliseconds: 1500),
     onResult: (result) {
       if (result == null) {
         StartupLog.log('desktop engine self-check: skipped (not desktop)');

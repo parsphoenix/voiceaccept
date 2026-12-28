@@ -26,21 +26,21 @@ void main() {
     } catch (_) {}
   });
 
-  group('v2.0.2 version', () {
-    test('AppVersion is 2.0.2+16 and matches pubspec, About text, Runner.rc, build script', () {
-      expect(AppVersion.version, '2.0.2');
-      expect(AppVersion.build, 16);
-      expect(AppVersion.full, '2.0.2+16');
+  group('version', () {
+    test('AppVersion is 2.0.3+17 and matches pubspec, About text, Runner.rc, build script', () {
+      expect(AppVersion.version, '2.0.3');
+      expect(AppVersion.build, 17);
+      expect(AppVersion.full, '2.0.3+17');
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.0.2+16'));
+      expect(pubspec, contains('version: 2.0.3+17'));
       final settings = File('lib/ui/settings_screen.dart').readAsStringSync();
-      expect(settings, contains('VoiceAccept 2.0.2'));
-      expect(settings, contains('نسخهٔ 2.0.2 (build 16)'));
+      expect(settings, contains('VoiceAccept 2.0.3'));
+      expect(settings, contains('نسخهٔ 2.0.3 (build 17)'));
       final rc = File('windows/runner/Runner.rc').readAsStringSync();
-      expect(rc, contains('#define VERSION_AS_NUMBER 2,0,2,16'));
-      expect(rc, contains('#define VERSION_AS_STRING "2.0.2"'));
+      expect(rc, contains('#define VERSION_AS_NUMBER 2,0,3,17'));
+      expect(rc, contains('#define VERSION_AS_STRING "2.0.3"'));
       final buildSh = File('build-apk.sh').readAsStringSync();
-      expect(buildSh, contains('VERSION=2.0.2'));
+      expect(buildSh, contains('VERSION=2.0.3'));
     });
 
     test('v2.0.2+16 is not older than release v2.0.2 and v2.0.1 sees the update', () {
@@ -93,8 +93,8 @@ void main() {
       StartupLog.beginRun(now: DateTime(2026, 12, 29, 1, 5, 0, 0), file: logFile);
       StartupLog.log('second run');
       final content = logFile.readAsStringSync();
-      expect(content, contains('===== VoiceAccept 2.0.2+16 startup 2026-12-29 01:02:03.045'));
-      expect(content, contains('===== VoiceAccept 2.0.2+16 startup 2026-12-29 01:05:00.000'));
+      expect(content, contains('===== VoiceAccept 2.0.3+17 startup 2026-12-29 01:02:03.045'));
+      expect(content, contains('===== VoiceAccept 2.0.3+17 startup 2026-12-29 01:05:00.000'));
       expect(content, contains('main() start'));
       expect(content, contains('second run'));
       // two runs → two headers (append, never truncate)
@@ -223,8 +223,12 @@ void main() {
       final flutterWindow = File('windows/runner/flutter_window.cpp').readAsStringSync();
       expect(flutterWindow, contains('SetNextFrameCallback'));
       expect(flutterWindow, contains('StartupLogAppend("FlutterWindow: first frame rendered -> Show()")'));
+      // v2.0.3: the window is shown immediately (before SetNextFrameCallback is
+      // registered), and the callback remains only as a backup path.
+      expect(flutterWindow.indexOf('FlutterWindow::OnCreate: Show() + UpdateWindow() called immediately'),
+          lessThan(flutterWindow.indexOf('->SetNextFrameCallback(')));
       expect(flutterWindow.indexOf('first frame rendered -> Show()'),
-          lessThan(flutterWindow.indexOf('this->Show();')));
+          lessThan(flutterWindow.lastIndexOf('this->Show();')));
 
       final utilsCpp = File('windows/runner/utils.cpp').readAsStringSync();
       expect(utilsCpp.contains('%APPDATA%') || utilsCpp.contains('L"APPDATA"'), isTrue);

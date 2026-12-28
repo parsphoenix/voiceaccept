@@ -33,12 +33,28 @@ bool FlutterWindow::OnCreate() {
 
   // v2.0.0: native desktop bridge on channel
   // com.parsgrand.voiceaccept/desktop (pill, hotkey, injection, shortcuts).
+  // v2.0.3: SHOW THE WINDOW IMMEDIATELY after the Flutter view exists.
+  // The v2.0.2 user log on Windows 10 (Fujitsu A1530) shows Flutter rendering
+  // its first frame while the native SetNextFrameCallback callback never ran,
+  // so the window stayed hidden forever. Showing here (plus main.cpp right
+  // after Create, plus the Dart post-frame `showWindow` channel call) no
+  // longer depends on that callback at all.
+  this->Show();
+  ::UpdateWindow(GetHandle());
+  StartupLogAppend("FlutterWindow::OnCreate: Show() + UpdateWindow() called immediately");
+
   desktop_native_ = std::make_unique<DesktopNative>(GetHandle(),
                                                     flutter_controller_->engine()->messenger());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
+  // Backup path: when the engine does deliver the first-frame callback, make
+  // sure the window is visible, repainted and on top.
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
     StartupLogAppend("FlutterWindow: first frame rendered -> Show()");
-    this->Show();
+    if (!::IsWindowVisible(GetHandle())) {
+      this->Show();
+    }
+    ::UpdateWindow(GetHandle());
+    ::BringWindowToTop(GetHandle());
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -50,6 +66,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  StartupLogAppend("FlutterWindow::OnDestroy: enter");
   desktop_native_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -78,6 +95,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_CLOSE:
+      StartupLogAppend("FlutterWindow: WM_CLOSE");
+      break;
+    case WM_DESTROY:
+      StartupLogAppend("FlutterWindow: WM_DESTROY");
+      break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

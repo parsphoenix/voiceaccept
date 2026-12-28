@@ -97,6 +97,7 @@ class DesktopEngineSelfCheck {
     String? platformOverride,
     FileExistsCheck? exists,
     EngineProbe? probe,
+    void Function(String message)? onLog,
   }) async {
     // v2.0.2: yield to the event loop FIRST. In v2.0.1 this method had no
     // await before the native probes, so calling it ran DynamicLibrary.open +
@@ -128,12 +129,20 @@ class DesktopEngineSelfCheck {
       // One engine per event-loop turn: even if a DLL/SO load takes seconds,
       // the UI isolate keeps processing frames in between.
       await Future<void>.delayed(Duration.zero);
+      // v2.0.3: log BEFORE opening the library, so if DynamicLibrary.open
+      // crashes natively (e.g. illegal instruction on an old CPU) startup.log
+      // names the exact engine and path that was being probed.
+      onLog?.call('self-check: probing $id at $path');
       EngineProbeResult result;
       try {
         result = check(id, path);
       } catch (e) {
         result = EngineProbeResult.failed('$e');
       }
+      onLog?.call(
+        'self-check: $id -> ${result.ok ? 'LOADED' : 'FAILED'}'
+        '${result.detail.isEmpty ? '' : ' — ${_short(result.detail)}'}',
+      );
       entries.add(DesktopEngineEntry(
         id: id,
         titleFa: titleFa,
@@ -228,12 +237,14 @@ String describeDesktopEngineSelfCheck(DesktopEngineSelfCheckResult result) {
 }
 
 /// Small guard used by startup code so self-check failures never crash the app.
-Future<DesktopEngineSelfCheckResult?> safeDesktopEngineSelfCheck() async {
+Future<DesktopEngineSelfCheckResult?> safeDesktopEngineSelfCheck({
+  void Function(String message)? onLog,
+}) async {
   try {
     if (!DesktopPlatformSupport.current().isDesktop) return null;
     // v2.0.2: never start probing in the same task as the caller.
     await Future<void>.delayed(Duration.zero);
-    return await DesktopEngineSelfCheck.run();
+    return await DesktopEngineSelfCheck.run(onLog: onLog);
   } catch (_) {
     return null;
   }
@@ -247,6 +258,10 @@ Future<DesktopEngineSelfCheckResult?> safeDesktopEngineSelfCheck() async {
 /// started the native probe before `runApp()` (and the async function body ran
 /// synchronously up to its first await — there was none), which is the likely
 /// cause of the user's «loading cursor for 2–3 s, then no window» report.
+///
+/// v2.0.3: the runner now shows the window immediately (no longer waiting for
+/// the frame callback) and main.dart uses a 1.5 s safety delay so the window
+/// is fully on screen before any native library is opened.
 void scheduleDesktopEngineSelfCheckAfterFirstFrame({
   required void Function(void Function(Duration duration) callback) addPostFrameCallback,
   required Future<DesktopEngineSelfCheckResult?> Function() selfCheck,

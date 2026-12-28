@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <windows.h>
 
+#include <csignal>
 #include <cstdio>
 #include <iostream>
 #include <string>
@@ -32,7 +33,44 @@ std::wstring StartupLogFilePath() {
   return dir + L"\\startup.log";
 }
 
+// v2.0.3: native crash logger. Writes the exception code and faulting address
+// to startup.log so a native crash (access violation, illegal instruction from
+// an AVX2 instruction on a non-AVX CPU, stack overflow, …) leaves a clear
+// trace instead of silently making the window never appear.
+LONG WINAPI VoiceAcceptUnhandledExceptionFilter(EXCEPTION_POINTERS* info) {
+  char buffer[320];
+  DWORD code = 0;
+  ULONG_PTR address = 0;
+  if (info != nullptr && info->ExceptionRecord != nullptr) {
+    code = info->ExceptionRecord->ExceptionCode;
+    address = reinterpret_cast<ULONG_PTR>(info->ExceptionRecord->ExceptionAddress);
+  }
+  snprintf(buffer, sizeof(buffer),
+           "CRASH: unhandled native exception code=0x%08lX at address=0x%llX "
+           "(0xC0000005 access violation, 0xC000001D illegal instruction, 0xC00000FD stack overflow)",
+           static_cast<unsigned long>(code), static_cast<unsigned long long>(address));
+  StartupLogAppend(buffer);
+  return EXCEPTION_EXECUTE_HANDLER;
+}
+
+void NativeSignalHandler(int sig) {
+  char buffer[160];
+  snprintf(buffer, sizeof(buffer),
+           "CRASH: native signal %d received (SIGILL=4, SIGFPE=8, SIGSEGV=11, SIGABRT=22)", sig);
+  StartupLogAppend(buffer);
+  ::TerminateProcess(::GetCurrentProcess(), 3);
+}
+
 }  // namespace
+
+void InstallCrashHandler() {
+  ::SetUnhandledExceptionFilter(VoiceAcceptUnhandledExceptionFilter);
+  std::signal(SIGSEGV, NativeSignalHandler);
+  std::signal(SIGILL, NativeSignalHandler);
+  std::signal(SIGABRT, NativeSignalHandler);
+  std::signal(SIGFPE, NativeSignalHandler);
+  StartupLogAppend("wWinMain: crash handler installed (SetUnhandledExceptionFilter + CRT signals)");
+}
 
 void StartupLogAppend(const char* message) {
   try {

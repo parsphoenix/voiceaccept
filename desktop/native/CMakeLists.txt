@@ -41,6 +41,27 @@ if(VOICEACCEPT_BUILD_WHISPER)
   set(GGML_METAL OFF CACHE BOOL "" FORCE)
   set(GGML_SYCL OFF CACHE BOOL "" FORCE)
 
+  # v2.0.3: baseline x86-64 (SSE2 only) for the shipped whisper.cpp DLL/SO.
+  # With GGML_NATIVE OFF but GGML_NATIVE_DEFAULT ON, ggml enables AVX/AVX2/
+  # BMI2/FMA/F16C by default — compiling AVX2 instructions into the binary.
+  # On older laptops without AVX/AVX2 (e.g. the user's Windows 10 Fujitsu
+  # A1530) that crashes the process with 0xC000001D (illegal instruction)
+  # the moment the library runs. Keep static instructions at baseline and let
+  # ggml use its runtime CPU dispatch for anything higher.
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
+    set(GGML_SSE42 OFF CACHE BOOL "" FORCE)
+    set(GGML_AVX OFF CACHE BOOL "" FORCE)
+    set(GGML_AVX_VNNI OFF CACHE BOOL "" FORCE)
+    set(GGML_AVX2 OFF CACHE BOOL "" FORCE)
+    set(GGML_BMI2 OFF CACHE BOOL "" FORCE)
+    set(GGML_AVX512 OFF CACHE BOOL "" FORCE)
+    set(GGML_AVX512_VBMI OFF CACHE BOOL "" FORCE)
+    set(GGML_AVX512_VNNI OFF CACHE BOOL "" FORCE)
+    set(GGML_AVX512_BF16 OFF CACHE BOOL "" FORCE)
+    set(GGML_FMA OFF CACHE BOOL "" FORCE)
+    set(GGML_F16C OFF CACHE BOOL "" FORCE)
+  endif()
+
   add_subdirectory(${WHISPER_SRC}/ggml ${CMAKE_BINARY_DIR}/ggml EXCLUDE_FROM_ALL)
 
   # v2.0.1: whisper.cpp v1.9.6 references the ANEForge encoder hooks

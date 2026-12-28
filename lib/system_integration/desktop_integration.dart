@@ -188,6 +188,23 @@ class DesktopNativeBridge {
     });
   }
 
+  /// v2.0.3: asks the native runner to show, repaint and focus the main
+  /// window. The Windows runner already shows the window immediately after
+  /// `window.Create` (and again in `OnCreate`); this is a guaranteed third
+  /// path from the first Flutter post-frame callback for hosts where the
+  /// engine's native first-frame callback never fires. Returns `false` on
+  /// platforms/hosts without a native `showWindow` handler.
+  static Future<bool> showWindow() async {
+    try {
+      final ok = await channel.invokeMethod<bool>('showWindow');
+      return ok ?? false;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> pillShow({double level = 0, String state = 'idle'}) async {
     ensureHandler();
     try {

@@ -1,5 +1,7 @@
 #include "desktop_native.h"
 
+#include "utils.h"
+
 #include <flutter/encodable_value.h>
 #include <flutter/method_call.h>
 #include <flutter/standard_method_codec.h>
@@ -394,6 +396,25 @@ void DesktopNative::HandleMethodCall(
   const std::string& method = call.method_name();
   const flutter::EncodableMap* args = ArgsMap(call.arguments());
 
+  if (method == "showWindow") {
+    // v2.0.3: called from Dart's first post-frame callback — a guaranteed
+    // second path to show and focus the main window even if the engine's
+    // native first-frame callback never fires.
+    if (main_window_ != nullptr) {
+      ::ShowWindow(main_window_, SW_SHOWNORMAL);
+      ::UpdateWindow(main_window_);
+      ::SetForegroundWindow(main_window_);
+      ::BringWindowToTop(main_window_);
+      const bool visible = ::IsWindowVisible(main_window_) != FALSE;
+      StartupLogAppend(visible ? "DesktopNative: showWindow -> visible=true"
+                               : "DesktopNative: showWindow -> visible=false");
+      result->Success(flutter::EncodableValue(visible));
+    } else {
+      StartupLogAppend("DesktopNative: showWindow -> main window handle is null");
+      result->Success(flutter::EncodableValue(false));
+    }
+    return;
+  }
   if (method == "pillShow") {
     const double level = args != nullptr ? MapDouble(*args, "level", 0.0) : 0.0;
     const std::string state = args != nullptr ? MapString(*args, "state") : std::string();

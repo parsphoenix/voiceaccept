@@ -97,7 +97,7 @@ if 'staticlib' not in s:
     s = s.replace('crate-type = ["cdylib"]', 'crate-type = ["cdylib", "staticlib"]')
     open(p, 'w', encoding='utf-8').write(s)
 PY
-  (cd "$BUILD_SRC" && CARGO_BUILD_JOBS="$JOBS" "$CARGO" build --release --features c-api)
+  (cd "$BUILD_SRC" && CARGO_BUILD_JOBS="$JOBS" RUSTFLAGS="${RUSTFLAGS:--C target-cpu=x86-64}" "$CARGO" build --release --features c-api)
   STATIC_LIB="$BUILD_SRC/target/release/libtinyasr.a"
   if [ ! -f "$STATIC_LIB" ]; then
     echo "ERROR: libtinyasr.a was not produced by cargo" >&2

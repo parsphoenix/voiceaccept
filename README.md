@@ -9,14 +9,14 @@
 
 <p align="center">
   <a href="https://github.com/parsphoenix/voiceaccept/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/parsphoenix/voiceaccept?label=release&color=0EA5E9"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-2.0.2%2B16-22C55E">
+  <img alt="Version" src="https://img.shields.io/badge/version-2.0.3%2B17-22C55E">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%207%2B%20%7C%20Linux%20%7C%20Windows-0EA5E9">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50.4-02569B?logo=flutter&logoColor=white">
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.14.4-0175C2?logo=dart&logoColor=white">
 </p>
 
 <p align="center">
-  <a href="https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.2"><b>⬇️ دانلود v2.0.2</b></a> ·
+  <a href="https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.3"><b>⬇️ دانلود v2.0.3</b></a> ·
   <a href="https://github.com/parsphoenix/voiceaccept/releases">ریلیزها</a> ·
   <a href="#-ساخت-از-سورس">ساخت از سورس</a> ·
   <a href="#-مجوزها-و-اعتبارها">مجوزها</a>
@@ -82,22 +82,58 @@
 
 ## 📦 دانلود و نصب
 
-آخرین نسخه: **[v2.0.2 (build 16)](https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.2)** — سه پلتفرم: **Android APK**، **Windows x64** و **Linux x64** + به‌روزرسانی داخل برنامه در هر سه پلتفرم. (رفع باز نشدن پنجرهٔ ویندوز v2.0.1، لاگ شروع `startup.log` و به‌روزرسانی گردش‌کار v3 به تگ پیش‌فرض `v2.0.2` — بخش «v2.0.2» را ببینید.)
+آخرین نسخه: **[v2.0.3 (build 17)](https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.3)** — سه پلتفرم: **Android APK**، **Windows 10+ x64** (نصب‌کنندهٔ کم‌حجم `Setup.exe` + پرتابل `ZIP`) و **Linux x64** + به‌روزرسانی داخل برنامه در هر سه پلتفرم. (رفع قطعی پنجرهٔ مخفی ویندوز بر اساس `startup.log` واقعی روی ویندوز ۱۰، کرش‌لاگ بومی با کد اکسپشن، بسته‌های کم‌حجم بدون `ffmpeg` — بخش «v2.0.3» را ببینید.)
 
 | فایل | پلتفرم | توضیح |
 |---|---|---|
-| [`VoiceAccept-v1.8.0-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v1.8.0/VoiceAccept-v1.8.0-release.apk) | Android (arm64-v8a + armeabi-v7a) | ۳۱٫۲ مگابایت · minSdk 24 · targetSdk 34 · compileSdk 36 |
-| سورس دسکتاپ (Linux / Windows) | دسکتاپ | ✅ نسخهٔ 2.0.0: پنجرهٔ ۴۲۰×۸۴۰، میان‌بر دسکتاپ، حباب شناور بومی، هات‌کیف سراسری، تزریق متن/کلیپ‌بورد، انتخاب میکروفن، رمزنگاری AES‑256‑GCM صدا، لودرهای FFI موتورهای آفلاین و اسکریپت‌های بیلد. بیلد نهایی با GitHub Actions (`docs/voiceaccept-build-desktop-v2.yml`) یا ابزارهای سیستم انجام می‌شود |
+| [`VoiceAccept-v2.0.3-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.0.3/VoiceAccept-v2.0.3-release.apk) | Android (arm64-v8a + armeabi-v7a) | حدود ۴۳ مگابایت · minSdk 24 · targetSdk 34 · compileSdk 36 · امضای v1+v2+v3 با همان کلید |
+| `VoiceAccept-v2.0.3-windows-x64-Setup.exe` | Windows 10+ x64 | **نصب‌کنندهٔ کم‌حجم per-user** (Inno Setup، بدون Admin/UAC) در `%LOCALAPPDATA%\Programs\VoiceAccept` + میان‌بر دسکتاپ (اختیاری) و Start Menu + حذف‌کنندهٔ تمیز · بدون `ffmpeg` |
+| `VoiceAccept-v2.0.3-windows-x64.zip` | Windows 10+ x64 | نسخهٔ پرتابل کم‌حجم (حدود ~۲۵ مگابایت · بدون `ffmpeg`) |
+| `VoiceAccept-v2.0.3-linux-x64.tar.gz` | Linux x64 | بستهٔ کم‌حجم (حدود ~۲۳ مگابایت · بدون `ffmpeg`) |
+| `SHA256SUMS.txt` | — | هش SHA-256 **هر چهار فایل** (APK + Setup.exe + ZIP + tar.gz) |
 
-**SHA-256 فایل APK نسخهٔ 1.8.0:**
+**نکته‌های ویندوز (صادقانه):**
+- **حداقل ویندوز ۱۰ (x64).** پنجره حالا بلافاصله بعد از ساخته‌شدن نمایش داده می‌شود و منتظر کالبک اولین فریم Flutter نمی‌ماند (به‌علاوهٔ متد کانال `showWindow` از اولین فریم Dart).
+- **کتابخانه‌های VC++ Runtime:** اگر `vcruntime140.dll` / `vcruntime140_1.dll` / `msvcp140.dll` روی سیستم بیلد موجود باشند کنار `voiceaccept.exe` باندل می‌شوند تا روی ویندوز ۱۰ تمیز هم اجرا شود؛ اگر سیستم شما پیام نبود این فایل‌ها را داد، بستهٔ رسمی **Microsoft Visual C++ Redistributable 2015–2022 x64** را نصب کنید.
+- **`ffmpeg` دیگر در بسته نیست:** اگر روی سیستم شما (در `PATH` یا کنار فایل اجرایی) نصب باشد، برنامه خودش برای mp3/m4a/ogg/opus/flac و ضبط/پخش از آن استفاده می‌کند؛ بدون آن هم WAV، رونویسی ابری، موتورهای آفلاین و بقیهٔ امکانات کار می‌کنند و پیام فارسی راهنما نمایش داده می‌شود.
+- **لاگ شروع:** `%APPDATA%\VoiceAccept\startup.log` — اگر پنجره‌ای نیامد یا برنامه بسته شد، همین فایل کد اکسپشن بومی (مثل `0xC0000005` یا `0xC000001D`) و آخرین مرحلهٔ شروع و نام/مسیر دقیق کتابخانهٔ در حال probe را نشان می‌دهد.
 
-```text
-63cedf8f0d177cd02a44b25a5837961f9ba151f7346edf5d9afe52b3412b60c9
-```
-
-**نصب:** فایل APK را روی گوشی اندروید ۷ به بالا باز کنید و اجازهٔ نصب از منابع ناشناس را بدهید. این APK با کلید **debug** قالب Flutter امضا شده و مناسب نصب مستقیم (sideload) است؛ برای انتشار در Google Play باید با کلید release خودتان امضا شود.
+**نصب اندروید:** فایل APK را روی گوشی اندروید ۷ به بالا باز کنید و اجازهٔ نصب از منابع ناشناس را بدهید. این APK با کلید **debug** قالب Flutter امضا شده و مناسب نصب مستقیم (sideload) است؛ برای انتشار در Google Play باید با کلید release خودتان امضا شود. آیکون فلت آبی-سبز، کیبورد FlorisBoard-محور، بدون هیچ ارجاع به سرویس Accessibility و با `extractNativeLibs=true` است.
 
 > 🖥️ **دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0:** پایگاه‌دادهٔ SQLite واقعی، رونویسی ابری و رونویسی فایل (WAV و با ffmpeg: mp3/ogg/opus/m4a/flac)، رونویسی آفلاین با `whisper-cli`، ضبط زنده با `arecord`/`ffmpeg`، خروجی TXT/MD/SRT/DOCX/PDF در `Downloads/VoiceAccept` و رابط واکنش‌گرا اکنون روی دسکتاپ کار می‌کنند. کیبورد IME، حباب شناور، کاشی Quick Settings، سرویس Accessibility و موتورهای JNI اندروید همچنان **فقط اندروید** هستند و در دسکتاپ به‌صورت برچسب «فقط اندروید» نمایش داده می‌شوند — جزئیات کامل و صادقانه در بخش «🖥️ دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0» آمده است.
+
+## 🆕 تغییرات برجستهٔ نسخهٔ 2.0.3 (build 17)
+
+هدف این نسخه **رفع قطعی «باز نشدن پنجرهٔ ویندوز»** بر اساس لاگ واقعی `startup.log` لپ‌تاپ ویندوز ۱۰ پارس گرند (Fujitsu A1530)، به‌علاوهٔ **بسته‌های کم‌حجم + نصب‌کنندهٔ `Setup.exe`** و به‌روزرسانی کامل README است.
+
+### ۱) رفع قطعی پنجرهٔ مخفی ویندوز (سه‌لایه، بدون انتظار برای فریم Flutter)
+- **شاهد واقعی از هر سه اجرای v2.0.2:** `wWinMain`، `window.Create`، `main()`، `runApp()` و `first frame rendered (post-frame callback)` همگی در `startup.log` ثبت شدند، اما خط بومی `FlutterWindow: first frame rendered -> Show()` **هیچ‌وقت اجرا نشد** — یعنی `SetNextFrameCallback` کالبکش را صدا نزد و پنجره مخفی ماند.
+- **اصلاح:**
+  1. `windows/runner/flutter_window.cpp`: بلافاصله بعد از `SetChildContent` (در `OnCreate`) تابع‌های `Show()` و `UpdateWindow()` صدا زده می‌شوند. کالبک `SetNextFrameCallback` فقط پشتیبان است و اگر پنجره هنوز مخفی باشد دوباره `Show()` + `BringWindowToTop` می‌کند.
+  2. `windows/runner/main.cpp`: بلافاصله بعد از موفقیت `window.Create(...)` نیز `Show + UpdateWindow + SetForegroundWindow + BringWindowToTop` اجرا و در `startup.log` ثبت می‌شود.
+  3. **سمت Dart:** در اولین `postFrameCallback` متد جدید کانال دسکتاپ `showWindow` صدا زده می‌شود (پیاده‌سازی در `desktop_native.cpp` و `DesktopNativeBridge.showWindow()`) — تضمین سوم برای نمایش و فوکوس پنجره.
+- **تست‌های جدید:** ترتیب نمایش فوری پنجره پیش از `SetNextFrameCallback`، وجود `showWindow` در بومی و Dart، و برگشت امن `false` بدون پلاگین.
+
+### ۲) کرش‌لاگ بومی + لاگ شروع دقیق‌تر
+- **کرش‌لاگ بومی:** در `windows/runner/utils.cpp` یک `SetUnhandledExceptionFilter` + هندلر سیگنال‌های CRT (`SIGSEGV/SIGILL/SIGABRT/SIGFPE`) نصب شد؛ اگر پروسه کرش بومی کند کد اکسپشن و آدرس خطا (مثل `0xC0000005`، `0xC000001D` دستور نامعتبر، `0xC00000FD` سرریز پشته) در `startup.log` نوشته می‌شود. همچنین `WM_CLOSE`، `WM_DESTROY`، `OnDestroy` و پایان حلقهٔ پیام (`WM_QUIT` یا خطای `GetMessage`) ثبت می‌شوند.
+- **ثبت هر موتور قبل از باز شدن:** `DesktopEngineSelfCheck` قبل از `DynamicLibrary.open` هر کتابخانه خط `self-check: probing <id> at <path>` و بعدش نتیجهٔ `LOADED/FAILED` را می‌نویسد تا اگر یک DLL کرش بومی ساخت دقیقاً معلوم باشد کدام کتابخانه و کدام مسیر.
+- **تأخیر امن‌تر:** خودآزمایی موتورها حالا ۱٫۵ ثانیه بعد از اولین فریم اجرا می‌شود تا پنجره اول کامل روی صفحه بنشیند.
+
+### ۳) سازگاری با CPUهای قدیمی (رفع احتمالی `0xC000001D`)
+- در `desktop/native/CMakeLists.txt` فلگ‌های ثابت `GGML_AVX`/`GGML_AVX2`/`GGML_BMI2`/`GGML_FMA`/`GGML_F16C`/`GGML_SSE42` در بیلد دسکتاپ **خاموش** شدند (مبنای x86-64 با SSE2) تا هیچ دستور AVX2ای داخل DLL/SO منتشرشده نباشد؛ لپ‌تاپ‌های قدیمی مثل Fujitsu A1530 ممکن است AVX/AVX2 نداشته باشند. کتابخانهٔ Rust موتور TinyASR هم با `-C target-cpu=x86-64` بیلد می‌شود.
+
+### ۴) بسته‌های کم‌حجم + `Setup.exe` (گردش‌کار v4)
+- فایل جدید [`docs/voiceaccept-build-desktop-v4.yml`](docs/voiceaccept-build-desktop-v4.yml) (کپی در `.github/workflows/build-desktop.yml` و `/workspace/downloads/voiceaccept-build-desktop-v4.yml`):
+  - **بدون `ffmpeg`/`ffplay`/`ffprobe`** — حجم ویندوز حدود ~۲۵MB و لینوکس ~۲۳MB (به‌جای ۲۸۹٫۸MB نسخهٔ v3). اگر کاربر `ffmpeg` سیستمی داشته باشد برنامه خودش پیدایش می‌کند.
+  - **دو فایل ویندوز:** `VoiceAccept-v2.0.3-windows-x64.zip` (پرتابل کم‌حجم) و `VoiceAccept-v2.0.3-windows-x64-Setup.exe` (نصب‌کنندهٔ Inno Setup با اسکریپت `windows/installer/voiceaccept.iss` و آیکون `app_icon.ico`: نصب per-user بدون UAC/Admin در `%LOCALAPPDATA%\Programs\VoiceAccept`، میان‌بر دسکتاپ و Start Menu، حذف‌کنندهٔ تمیز).
+  - **کتابخانه‌های MSVC Runtime** (`vcruntime140.dll`، `vcruntime140_1.dll`، `msvcp140.dll`) در صورت وجود، بهترین‌تلاش کنار `voiceaccept.exe` باندل می‌شوند.
+  - `VoiceAccept-v2.0.3-linux-x64.tar.gz` کم‌حجم بدون `ffmpeg`.
+  - **`SHA256SUMS.txt` شامل هر ۴ فایل** (APK + ZIP + Setup.exe + tar.gz)؛ پیوست فایل‌ها به ریلیز با `gh release upload --clobber` انجام می‌شود تا متن ریلیز دست‌نخورده بماند.
+- **به‌روزرسان داخل برنامه** همچنان `VoiceAccept-vX.Y.Z-windows-x64.zip` را انتخاب می‌کند و هرگز `Setup.exe` را برنمی‌دارد (تست واحد دارد).
+
+### ۵) متن ریلیز راست‌چین و README
+- متن ریلیز v2.0.3 در [docs/voiceaccept-v2.0.3-release-notes.md](docs/voiceaccept-v2.0.3-release-notes.md) و `/workspace/downloads/voiceaccept-v2.0.3-release-notes.md` با `<div dir="rtl">` و نام فایل‌ها در `<span dir="ltr">` یا backtick نوشته شد تا ترکیب فارسی و انگلیسی در گیت‌هاب درست نمایش داده شود.
+- README کامل با نسخهٔ v2.0.3 (build 17)، بسته‌های کم‌حجم، `Setup.exe`، `ffmpeg` اختیاری سیستمی، VC++ Runtime و حداقل ویندوز ۱۰ به‌روزرسانی شد.
 
 ## 🆕 تغییرات برجستهٔ نسخهٔ 2.0.2 (build 16)
 
@@ -227,10 +263,10 @@
 | پایگاه‌دادهٔ SQLite (تاریخچه، پوشه‌ها، نشانک‌ها، دیکشنری، میان‌برها، تنظیمات، پیش‌نویس، مهاجرت v1→v5) | ✅ واقعی با `sqflite_common_ffi` | ندارد — SQLite از طریق هوک native assets لینوکس/ویندوز باندل می‌شود |
 | رونویسی ابری (OpenAI / Groq / Deepgram / Gemini / سفارشی) | ✅ | کلید API در مرکز مدل → آنلاین + اینترنت |
 | رونویسی فایل WAV | ✅ کدک داخلی Dart | ندارد |
-| رونویسی فایل mp3 / ogg / opus / m4a / flac | ✅ | `ffmpeg` روی PATH |
+| رونویسی فایل mp3 / ogg / opus / m4a / flac | ✅ | `ffmpeg` سیستمی روی PATH (از v2.0.3 در بسته نیست؛ WAV بدون آن کار می‌کند) |
 | رونویسی آفلاین Whisper (‎.bin / ‎.ggml / ‎.gguf) | ✅ از طریق CLI | `whisper-cli` (یا `whisper`) از whisper.cpp روی PATH + یک مدل Whisper |
 | ضبط زندهٔ میکروفن روی لینوکس | ✅ | `arecord` (بستهٔ `alsa-utils`) یا `ffmpeg` با PulseAudio/PipeWire |
-| ضبط زندهٔ میکروفن روی ویندوز | ✅ | `ffmpeg` (dshow؛ نام دستگاه ورودی صوتی خودکار پیدا می‌شود) |
+| ضبط زندهٔ میکروفن روی ویندوز | ✅ | `ffmpeg` سیستمی (dshow؛ نام دستگاه ورودی صوتی خودکار پیدا می‌شود — از v2.0.3 در بسته نیست) |
 | خروجی TXT / MD / SRT / DOCX / PDF و پشتیبان `.vab` | ✅ در `Downloads/VoiceAccept` (یا `Documents/VoiceAccept`) + نمایش مسیر و دکمهٔ «باز کردن پوشه» | ندارد |
 | «افزودن به تقویم» برای کارها و قرارها | ✅ متن ساخت‌یافتهٔ رویداد در کلیپ‌بورد کپی می‌شود | ندارد |
 | ذخیرهٔ کلید API ابری | ✅ فایل محلی `cloud_keys.json` در پوشهٔ دادهٔ برنامه با `chmod 600` (لینوکس/مک) | ندارد |
@@ -241,7 +277,7 @@
 ### ⚠️ چه چیزهایی همچنان فقط اندروید هستند (صادقانه)
 
 - **کیبورد صوتی IME (FlorisBoard)، حباب شناور روی صفحه، کاشی Quick Settings و سرویس Accessibility:** در دسکتاپ وجود ندارند؛ به‌جای کلید بی‌اثر، کارت/برچسب «فقط اندروید» با متن فارسی نمایش داده می‌شود (از راه‌اندازی اندروید هم صرف‌نظر می‌شود).
-- **موتورهای بومی اندروید (`libvoicewhisper.so`، TinyASR native، `libaudiocpp.so`) و پک‌های ‎.tzf.gz / TinyASR GGUF:** فقط روی اندروید بسته‌بندی شده‌اند. در دسکتاپ مدل‌های TinyASR با پیام روشن رد می‌شوند؛ فقط مدل‌های Whisper از طریق `whisper-cli` اجرا می‌شوند.
+- **موتورهای بومی دسکتاپ:** از v2.0.1 کتابخانه‌های FFI واقعی `voicewhisper`، `voicetinyasr` و `voiceaudiocpp` کنار `voiceaccept.exe` / `lib/` لینوکس بسته‌بندی می‌شوند و `DesktopEngineSelfCheck` فعال‌بودن آن‌ها را در تنظیمات نشان می‌دهد (در بیلد دسکتاپ: مبنای x86-64 با SSE2 برای سازگاری با CPUهای قدیمی). پک‌های TinyASR ‎`.tzf.gz` روی دسکتاپ یک‌بار در Dart باز می‌شوند. کیبورد IME، کاشی Quick Settings، حباب اندرویدی و سرویس Accessibility همچنان فقط اندروید هستند.
 - **پخش صوتی ضبط‌های قدیمی در تاریخچه (کارائوکه / MediaPlayer):** فعلاً فقط اندروید است؛ در دسکتاپ دکمه‌های پخش بی‌اثرند.
 - **انتخاب فایل بومی (sys dialog) در دسکتاپ:** برای جلوگیری از وابستگی GTK/plugin، دیالوگ داخلی «مسیر فایل» نمایش داده می‌شود (مسیر کامل یا `~/…`؛ از مدیر فایل کپی کنید). این روش برای فایل صوتی، مدل، واژه‌نامه و پشتیبان استفاده می‌شود.
 - **Share sheet سیستمی، Intent تقویم و Android Keystore:** فقط اندروید؛ جایگزین‌های دسکتاپ در جدول بالا آمده است.
@@ -291,7 +327,7 @@ flutter build apk --release --target-platform android-arm64,android-arm
 
 ### Linux / Windows (دسکتاپ)
 
-> ✅ **وضعیت نسخهٔ 2.0.2:** منطق Dart (رفع باز نشدن پنجرهٔ ویندوز، تعویق self-check، لاگ شروع، به‌روزرسانی خودکار، رمزگشایی/پخش همهٔ فرمت‌ها، رفع کرش ضبط) با ۴۹۲ تست تأیید شده است. کد بومی runnerها (لینوکس GTK/X11 و ویندوز Win32/COM + `voiceaccept_updater.exe`)، کتابخانه‌های FFI (`voicewhisper`/`voicetinyasr`/`voiceaudiocpp`) و باندل `voiceaccept-build-desktop-v3.yml` باید در GitHub Actions (یا سیستم دارای GTK/Visual Studio) کامپایل شوند؛ در محیط توسعهٔ بدون کامپایلر C++/GTK/ویندوز، بیلد بومی و امضای Authenticode قابل تأیید نبوده و به گردش‌کار `docs/voiceaccept-build-desktop-v3.yml` واگذار شده است.
+> ✅ **وضعیت نسخهٔ 2.0.3 (build 17):** منطق Dart (نمایش فوری پنجره + کانال `showWindow`، کرش‌لاگ بومی، تعویق ۱٫۵ ثانیه‌ای self-check با ثبت `probing` هر موتور، به‌روزرسانی خودکار، رمزگشایی/پخش همهٔ فرمت‌ها، رفع کرش ضبط) با ۵۱۰ تست تأیید شده است. کد بومی runnerها (لینوکس GTK/X11 و ویندوز Win32/COM + `voiceaccept_updater.exe`)، کتابخانه‌های FFI (`voicewhisper`/`voicetinyasr`/`voiceaudiocpp`)، نصب‌کنندهٔ Inno Setup و باندل `voiceaccept-build-desktop-v4.yml` باید در GitHub Actions (یا سیستم دارای GTK/Visual Studio) کامپایل شوند؛ در محیط توسعهٔ بدون کامپایلر C++/GTK/ویندوز، بیلد بومی و امضای Authenticode قابل تأیید نبوده و به گردش‌کار `docs/voiceaccept-build-desktop-v4.yml` واگذار شده است.
 
 ```bash
 # کتابخانه‌های موتور دسکتاپ (اختیاری اما توصیه‌شده)
@@ -312,9 +348,10 @@ flutter config --enable-windows-desktop ; flutter pub get ; flutter build window
 
 **ابزارهای اختیاری پیشنهادی روی PATH:**
 
-- `ffmpeg` — رمزگشایی mp3/ogg/opus/m4a/flac برای رونویسی فایل و ضبط جایگزین میکروفن (لینوکس: `apt install ffmpeg` · ویندوز: `winget install ffmpeg`)
+- `ffmpeg` — رمزگشایی mp3/ogg/opus/m4a/flac برای رونویسی فایل، پخش تاریخچه و ضبط جایگزین میکروفن. **از v2.0.3 در بسته‌های ویندوز/لینوکس باندل نمی‌شود** (برای کم‌حجم‌ماندن بسته)؛ اگر نصب باشد برنامه خودش پیدایش می‌کند (لینوکس: `apt install ffmpeg` · ویندوز: `winget install ffmpeg`).
 - `arecord` — ضبط زندهٔ ساده در لینوکس (`apt install alsa-utils`)
 - `whisper-cli` از [whisper.cpp](https://github.com/ggml-org/whisper.cpp) — رونویسی آفلاین دسکتاپ با مدل‌های Whisper (`.bin`/`.ggml`/`.gguf`)
+- **کتابخانه‌های VC++ Runtime روی ویندوز (v2.0.3):** `vcruntime140.dll` / `vcruntime140_1.dll` / `msvcp140.dll` در صورت وجود روی سیستم بیلد کنار برنامه باندل می‌شوند؛ در غیر این صورت بستهٔ رسمی Microsoft Visual C++ Redistributable 2015–2022 x64 را نصب کنید. حداقل ویندوز ۱۰ (x64) است.
 
 > ⚠️ بدون این ابزارها هم برنامه اجرا می‌شود: پایگاه‌داده، رونویسی ابری، رونویسی فایل WAV و خروجی‌ها کار می‌کنند و در رابط کاربری صادقانه توضیح داده می‌شود چه چیزی نصب نیست. امکانات فقط‌اندرویدی (کیبورد IME، حباب شناور، کاشی Quick Settings، موتورهای JNI و پخش صوتی تاریخچه) در دسکتاپ با برچسب «فقط اندروید» نمایش داده می‌شوند.
 

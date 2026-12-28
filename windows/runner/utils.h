@@ -21,4 +21,10 @@ std::vector<std::string> GetCommandLineArguments();
 // Never throws and never fails the startup path.
 void StartupLogAppend(const char* message);
 
+// v2.0.3: installs a native crash logger (SetUnhandledExceptionFilter + CRT
+// signal handlers) so a native crash — e.g. 0xC0000005 access violation or
+// 0xC000001D illegal instruction from an AVX2-compiled DLL on an older CPU —
+// is written to startup.log with its exception code and address.
+void InstallCrashHandler();
+
 #endif  // RUNNER_UTILS_H_
