@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,28 +10,52 @@ import 'storage/history_audio_store.dart';
 import 'storage/history_retention.dart';
 import 'storage/models.dart';
 import 'storage/repositories.dart';
+import 'system_integration/startup_log.dart';
 import 'ui/app_shell.dart';
 import 'ui/providers.dart';
 
 Future<void> main() async {
+  // v2.0.2: best-effort startup log (never throws) — first thing on every run.
+  // Windows: %APPDATA%\VoiceAccept\startup.log · Linux: ~/.local/share/VoiceAccept/startup.log
+  StartupLog.beginRun();
+  StartupLog.log('main() start');
   WidgetsFlutterBinding.ensureInitialized();
+  StartupLog.log('WidgetsFlutterBinding initialized');
+
   // Desktop (Linux/Windows/macOS): activate sqflite_common_ffi and create the
   // OS app-data directory. Android keeps the native sqflite plugin untouched.
-  await prepareDatabaseForPlatform();
+  StartupLog.log('prepareDatabaseForPlatform: begin');
+  try {
+    await prepareDatabaseForPlatform().timeout(const Duration(seconds: 5));
+    StartupLog.log('prepareDatabaseForPlatform: done');
+  } catch (e, st) {
+    StartupLog.logError('prepareDatabaseForPlatform failed', e, st);
+  }
+
   final db = AppDatabase();
   final repo = SettingsRepository(db);
-  AppSettings settings;
+  AppSettings settings = const AppSettings();
+  StartupLog.log('repo.load: begin');
   try {
-    final saved = await repo.hasSaved();
-    final loaded = await repo.load();
     // First launch (no saved settings yet): show the simple 3-step onboarding.
-    settings = saved ? loaded : const AppSettings().copyWith(tutorialDone: false);
-  } catch (_) {
+    // Bounded by a timeout so a hung SQLite open can never leave the app
+    // without a window (the runner shows the window on the first frame only).
+    settings = await (() async {
+      final saved = await repo.hasSaved();
+      final loaded = await repo.load();
+      return saved ? loaded : const AppSettings().copyWith(tutorialDone: false);
+    })()
+        .timeout(const Duration(seconds: 8));
+    StartupLog.log('repo.load: done (tutorialDone=${settings.tutorialDone})');
+  } catch (e, st) {
+    StartupLog.logError('repo.load failed; using default settings', e, st);
     settings = const AppSettings();
   }
+
   // v2.0.0: time-based history retention runs non-blocking on every startup
   // (only when enabled; safe default target = audio files only).
   if (settings.retentionEnabled) {
+    StartupLog.log('history retention: scheduled');
     unawaited(
       HistoryRetentionService(
         repo: TranscriptionRepository(db),
@@ -44,17 +67,14 @@ Future<void> main() async {
             retentionTarget: settings.retentionTarget,
             retentionSkipPinned: settings.retentionSkipPinned,
           )
-          .catchError((_) => RetentionRunResult.nothing),
+          .catchError((Object e, StackTrace st) {
+        StartupLog.logError('history retention failed', e, st);
+        return RetentionRunResult.nothing;
+      }),
     );
   }
-  // v2.0.1 desktop: log which native engines actually loaded (whisper.cpp /
-  // TinyASR / audio.cpp). Never throws; the same list is shown in Settings.
-  unawaited(safeDesktopEngineSelfCheck().then((result) {
-    if (result == null) return;
-    for (final line in result.logLines) {
-      debugPrint('[VoiceAccept] $line');
-    }
-  }));
+
+  StartupLog.log('runApp: calling');
   runApp(
     ProviderScope(
       overrides: [
@@ -63,5 +83,32 @@ Future<void> main() async {
       ],
       child: const VoiceAcceptApp(),
     ),
+  );
+  StartupLog.log('runApp: returned');
+
+  // v2.0.2: never touch native engine libraries before the first frame. The
+  // Windows runner only calls Show() once Flutter renders its first frame, so
+  // the v2.0.1 synchronous probe before runApp could hide/crash the window.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    StartupLog.log('first frame rendered (post-frame callback)');
+  });
+  scheduleDesktopEngineSelfCheckAfterFirstFrame(
+    addPostFrameCallback: (cb) => WidgetsBinding.instance.addPostFrameCallback(cb),
+    selfCheck: safeDesktopEngineSelfCheck,
+    delay: const Duration(milliseconds: 400),
+    onResult: (result) {
+      if (result == null) {
+        StartupLog.log('desktop engine self-check: skipped (not desktop)');
+        return;
+      }
+      for (final line in result.logLines) {
+        StartupLog.log('self-check: $line');
+        debugPrint('[VoiceAccept] $line');
+      }
+      StartupLog.log('desktop engine self-check: ${result.summaryFa}');
+    },
+    onError: (e, st) {
+      StartupLog.logError('desktop engine self-check failed', e, st);
+    },
   );
 }

@@ -1,6 +1,6 @@
 name: Build Desktop v3 (Linux & Windows)
 
-# VoiceAccept v2.0.1 desktop release pipeline (supersedes build-desktop-v2).
+# VoiceAccept v2.0.2 desktop release pipeline (supersedes build-desktop-v2).
 #
 # What changed vs v2 (see docs/V201_WORKFLOW_DIFF.md for the exact diff):
 #   1. TinyASR is REQUIRED on both OSes (continue-on-error removed).
@@ -12,7 +12,7 @@ name: Build Desktop v3 (Linux & Windows)
 #      (Windows) and a static ffmpeg/ffplay/ffprobe is bundled in the Linux
 #      bundle, so mp3/m4a/ogg/opus/flac/wma/webm import + playback work without
 #      any user install.
-#   4. Default tag is v2.0.1; the checksums job includes an already-attached
+#   4. Default tag is v2.0.2; the checksums job includes an already-attached
 #      Android APK in SHA256SUMS.txt so the in-app updater can verify all
 #      three platform assets.
 
@@ -20,9 +20,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to attach artifacts to (e.g. v2.0.1)"
+        description: "Release tag to attach artifacts to (e.g. v2.0.2)"
         required: false
-        default: "v2.0.1"
+        default: "v2.0.2"
         type: string
   push:
     tags:
@@ -53,7 +53,7 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           fi
           TAG="$(printf '%s' "$TAG" | tr -cd 'A-Za-z0-9._-')"
-          [ -z "$TAG" ] && TAG="v2.0.1"
+          [ -z "$TAG" ] && TAG="v2.0.2"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Resolved tag: $TAG"
 
@@ -175,7 +175,7 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           fi
           TAG="$(printf '%s' "$TAG" | tr -cd 'A-Za-z0-9._-')"
-          [ -z "$TAG" ] && TAG="v2.0.1"
+          [ -z "$TAG" ] && TAG="v2.0.2"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Resolved tag: $TAG"
 
@@ -334,7 +334,7 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           fi
           TAG="$(printf '%s' "$TAG" | tr -cd 'A-Za-z0-9._-')"
-          [ -z "$TAG" ] && TAG="v2.0.1"
+          [ -z "$TAG" ] && TAG="v2.0.2"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Include already-attached Android APK in SHA256SUMS

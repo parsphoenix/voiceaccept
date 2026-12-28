@@ -176,17 +176,17 @@ void main() {
   // -------------------------------------------------------------------------
   // 1. Version + release/asset/semver/checksum logic
   // -------------------------------------------------------------------------
-  group('v2.0.1 version & update logic', () {
-    test('AppVersion matches pubspec.yaml (2.0.1+15) and About screen text', () {
+  group('version & update logic', () {
+    test('AppVersion matches pubspec.yaml (2.0.2+16) and About screen text', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       expect(pubspec, contains('version: ${AppVersion.version}+${AppVersion.build}'));
-      expect(AppVersion.full, '2.0.1+15');
+      expect(AppVersion.full, '2.0.2+16');
       final settings = File('lib/ui/settings_screen.dart').readAsStringSync();
-      expect(settings, contains('VoiceAccept 2.0.1'));
-      expect(settings, contains('نسخهٔ 2.0.1 (build 15)'));
+      expect(settings, contains('VoiceAccept 2.0.2'));
+      expect(settings, contains('نسخهٔ 2.0.2 (build 16)'));
       final rc = File('windows/runner/Runner.rc').readAsStringSync();
-      expect(rc, contains('#define VERSION_AS_NUMBER 2,0,1,15'));
-      expect(rc, contains('#define VERSION_AS_STRING "2.0.1"'));
+      expect(rc, contains('#define VERSION_AS_NUMBER 2,0,2,16'));
+      expect(rc, contains('#define VERSION_AS_STRING "2.0.2"'));
     });
 
     test('SemVer parses tags, build metadata and pre-releases', () {

@@ -16,4 +16,9 @@ std::string Utf8FromUtf16(const wchar_t* utf16_string);
 // encoded in UTF-8. Returns an empty std::vector<std::string> on failure.
 std::vector<std::string> GetCommandLineArguments();
 
+// v2.0.2: best-effort appends one timestamped line to
+// %APPDATA%\VoiceAccept\startup.log (the same file the Dart StartupLog writes).
+// Never throws and never fails the startup path.
+void StartupLogAppend(const char* message);
+
 #endif  // RUNNER_UTILS_H_

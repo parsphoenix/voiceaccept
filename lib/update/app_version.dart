@@ -1,11 +1,11 @@
 /// Single source of truth for the running app version in Dart.
 ///
-/// Must match `pubspec.yaml` (`version: 2.0.1+15`) — a unit test asserts that.
+/// Must match `pubspec.yaml` (`version: 2.0.2+16`) — a unit test asserts that.
 class AppVersion {
   AppVersion._();
 
-  static const String version = '2.0.1';
-  static const int build = 15;
+  static const String version = '2.0.2';
+  static const int build = 16;
   static const String full = '$version+$build';
   static const String displayFa = '$version (build $build)';
 

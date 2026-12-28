@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "utils.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -10,7 +11,9 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project)
 FlutterWindow::~FlutterWindow() {}
 
 bool FlutterWindow::OnCreate() {
+  StartupLogAppend("FlutterWindow::OnCreate: enter");
   if (!Win32Window::OnCreate()) {
+    StartupLogAppend("FlutterWindow::OnCreate: Win32Window::OnCreate failed");
     return false;
   }
 
@@ -22,6 +25,7 @@ bool FlutterWindow::OnCreate() {
       frame.right - frame.left, frame.bottom - frame.top, project_);
   // Ensure that basic setup of the controller was successful.
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
+    StartupLogAppend("FlutterWindow::OnCreate: FlutterViewController engine/view is null");
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
@@ -33,6 +37,7 @@ bool FlutterWindow::OnCreate() {
                                                     flutter_controller_->engine()->messenger());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    StartupLogAppend("FlutterWindow: first frame rendered -> Show()");
     this->Show();
   });
 

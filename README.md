@@ -9,14 +9,14 @@
 
 <p align="center">
   <a href="https://github.com/parsphoenix/voiceaccept/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/parsphoenix/voiceaccept?label=release&color=0EA5E9"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-2.0.1%2B15-22C55E">
+  <img alt="Version" src="https://img.shields.io/badge/version-2.0.2%2B16-22C55E">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%207%2B%20%7C%20Linux%20%7C%20Windows-0EA5E9">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50.4-02569B?logo=flutter&logoColor=white">
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.14.4-0175C2?logo=dart&logoColor=white">
 </p>
 
 <p align="center">
-  <a href="https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.1"><b>⬇️ دانلود v2.0.1</b></a> ·
+  <a href="https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.2"><b>⬇️ دانلود v2.0.2</b></a> ·
   <a href="https://github.com/parsphoenix/voiceaccept/releases">ریلیزها</a> ·
   <a href="#-ساخت-از-سورس">ساخت از سورس</a> ·
   <a href="#-مجوزها-و-اعتبارها">مجوزها</a>
@@ -82,7 +82,7 @@
 
 ## 📦 دانلود و نصب
 
-آخرین نسخه: **[v2.0.1 (build 15)](https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.1)** — سه پلتفرم: **Android APK**، **Windows x64** و **Linux x64** + به‌روزرسانی داخل برنامه در هر سه پلتفرم. (اگر فایل ویندوز/لینوکس در صفحهٔ ریلیز نبود، گردش‌کار `build-desktop.yml` با فایل `docs/voiceaccept-build-desktop-v3.yml` باید یک بار اجرا شود — بخش «v2.0.1» را ببینید.)
+آخرین نسخه: **[v2.0.2 (build 16)](https://github.com/parsphoenix/voiceaccept/releases/tag/v2.0.2)** — سه پلتفرم: **Android APK**، **Windows x64** و **Linux x64** + به‌روزرسانی داخل برنامه در هر سه پلتفرم. (رفع باز نشدن پنجرهٔ ویندوز v2.0.1، لاگ شروع `startup.log` و به‌روزرسانی گردش‌کار v3 به تگ پیش‌فرض `v2.0.2` — بخش «v2.0.2» را ببینید.)
 
 | فایل | پلتفرم | توضیح |
 |---|---|---|
@@ -98,6 +98,29 @@
 **نصب:** فایل APK را روی گوشی اندروید ۷ به بالا باز کنید و اجازهٔ نصب از منابع ناشناس را بدهید. این APK با کلید **debug** قالب Flutter امضا شده و مناسب نصب مستقیم (sideload) است؛ برای انتشار در Google Play باید با کلید release خودتان امضا شود.
 
 > 🖥️ **دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0:** پایگاه‌دادهٔ SQLite واقعی، رونویسی ابری و رونویسی فایل (WAV و با ffmpeg: mp3/ogg/opus/m4a/flac)، رونویسی آفلاین با `whisper-cli`، ضبط زنده با `arecord`/`ffmpeg`، خروجی TXT/MD/SRT/DOCX/PDF در `Downloads/VoiceAccept` و رابط واکنش‌گرا اکنون روی دسکتاپ کار می‌کنند. کیبورد IME، حباب شناور، کاشی Quick Settings، سرویس Accessibility و موتورهای JNI اندروید همچنان **فقط اندروید** هستند و در دسکتاپ به‌صورت برچسب «فقط اندروید» نمایش داده می‌شوند — جزئیات کامل و صادقانه در بخش «🖥️ دسکتاپ (لینوکس و ویندوز) — نسخهٔ 1.9.0» آمده است.
+
+## 🆕 تغییرات برجستهٔ نسخهٔ 2.0.2 (build 16)
+
+هدف این نسخه رفع «باز نشدن پنجرهٔ ویندوز» است که پارس گرند روی v2.0.1 گزارش کرد — «کنار موس یک لودینگ ۲–۳ ثانیه‌ای آمد ولی برنامه باز نشد».
+
+### ۱) رفع باز نشدن پنجره در ویندوز (علت‌یابی و اصلاح)
+- **علت ریشه‌ای:** در `lib/main.dart` نسخهٔ 2.0.1 تابع `safeDesktopEngineSelfCheck()` **قبل از `runApp()`** صدا زده می‌شد. بدنهٔ async آن (بدون هیچ await واقعی) کل پروب بومی — `DynamicLibrary.open` برای `voicewhisper.dll`/`voicetinyasr.dll`/`voiceaudiocpp.dll` و صدا زدن `va_whisper_system_info`/`va_tinyasr_version`/`va_audiocpp_version` — را **همگام روی ترد UI و پیش از اولین فریم** اجرا می‌کرد. در runner ویندوز پنجره فقط با `SetNextFrameCallback → Show()` در `windows/runner/flutter_window.cpp` پس از اولین فریم Flutter نمایش داده می‌شود؛ پس هر کندی/هنگ/کرش بومی در این پروب یعنی «لودینگ کوتاه و هیچ پنجره‌ای».
+- **اصلاح:** self-check حالا کاملاً بعد از `runApp()`، با `addPostFrameCallback` (بعد از اولین فریم) و تأخیر ۴۰۰ میلی‌ثانیه اجرا می‌شود (`scheduleDesktopEngineSelfCheckAfterFirstFrame`). خود `DesktopEngineSelfCheck.run()` پیش از هر موتور به حلقهٔ رویداد yield می‌کند (یک موتور در هر تیک) تا هیچ بارگذاری بومی سنگینی UI را قفل نکند. کارت «موتورهای آفلاین دسکتاپ (خودآزمایی واقعی)» در تنظیمات دست‌نخورده کار می‌کند.
+- **گاردهای دفاعی:** `prepareDatabaseForPlatform` (حداکثر ۵ ثانیه) و بارگذاری تنظیمات از SQLite (حداکثر ۸ ثانیه) timeout و try/catch دارند و در خطا با تنظیمات پیش‌فرض به `runApp` می‌رسند؛ پس خطای دیسک/SQLite هم دیگر نمی‌تواند جلوی آمدن پنجره را بگیرد. چک آپدیت شروع برنامه همچنان non-blocking (`Future.microtask`) است.
+- **تست‌های جدید:** تعویق self-check تا بعد از اولین فریم، yield پیش از هر پروب، ترتیب `runApp` قبل از self-check در سورس `main.dart`، و تست‌های لاگ شروع.
+
+### ۲) لاگ شروع (`startup.log`) برای تشخیص قطعی
+- یک لاگ متنی سبک و best-effort (هرگز throw نمی‌کند) که در **ابتدای هر اجرا append** می‌شود (با نسخه، زمان و pid):
+  - **ویندوز:** `%APPDATA%\VoiceAccept\startup.log`
+  - **لینوکس:** `~/.local/share/VoiceAccept/startup.log` (یا `$XDG_DATA_HOME/VoiceAccept/startup.log`)
+  - اگر پوشهٔ داده قابل نوشتن نبود: `<system temp>/VoiceAccept/startup.log`
+- نقطه‌های ثبت‌شده — سمت بومی ویندوز: شروع `wWinMain`، بعد از `CoInitializeEx`، قبل/بعد از `window.Create` و نتیجهٔ آن، `FlutterWindow::OnCreate`، و `Show()` اولین فریم؛ سمت Dart: شروع `main()`، قبل/بعد `prepareDatabaseForPlatform`، قبل/بعد `repo.load`، قبل/بعد `runApp`، بعد از اولین فریم، نتیجهٔ self-check و متن واقعی هر exception.
+- اگر باز هم پنجره نیامد، همین فایل نشان می‌دهد اجرا تا کجا رسیده است.
+
+### ۳) بستهٔ دسکتاپ v2.0.2
+- فایل v3 گردش‌کار (`docs/voiceaccept-build-desktop-v3.yml` و `/workspace/downloads/voiceaccept-build-desktop-v3.yml`) برای تگ پیش‌فرض `v2.0.2` به‌روز شد؛ TinyASR اجباری، verify باندل و ffmpeg/ffplay/ffprobe باندل‌شده.
+- **صادقانه:** توکن GitHub برنامهٔ Pickle اجازهٔ نوشتن زیر `.github/workflows/` را ندارد؛ اگر جایگزینی `.github/workflows/build-desktop.yml` با v3 رد شد، بستهٔ v2.0.2 با گردش‌کار فعلی v2 ساخته می‌شود (کتابخانه‌های موتور و ffmpeg ممکن است در آن باندل نباشند). برای بستهٔ کامل، محتوای v3 را در `.github/workflows/build-desktop.yml` جایگزین کنید: <https://github.com/parsphoenix/voiceaccept/blob/main/.github/workflows/build-desktop.yml> و Actions ← «Build Desktop v3» ← Run workflow ← tag `v2.0.2`.
+- `SHA256SUMS.txt` ریلیز v2.0.2 هر سه فایل (APK + ZIP ویندوز + tar.gz لینوکس) را پوشش می‌دهد.
 
 ## 🆕 تغییرات برجستهٔ نسخهٔ 2.0.1 (build 15)
 
@@ -268,7 +291,7 @@ flutter build apk --release --target-platform android-arm64,android-arm
 
 ### Linux / Windows (دسکتاپ)
 
-> ✅ **وضعیت نسخهٔ 2.0.1:** منطق Dart (به‌روزرسانی خودکار، رمزگشایی/پخش همهٔ فرمت‌ها، رفع کرش ضبط، خودآزمایی موتورها، امضای درست FFI، سیاست مدل، میان‌بر و حباب) با ۴۷۹ تست تأیید شده است. کد بومی runnerها (لینوکس GTK/X11 و ویندوز Win32/COM + `voiceaccept_updater.exe`)، کتابخانه‌های FFI (`voicewhisper`/`voicetinyasr`/`voiceaudiocpp`) و باندل `voiceaccept-build-desktop-v3.yml` باید در GitHub Actions (یا سیستم دارای GTK/Visual Studio) کامپایل شوند؛ در محیط توسعهٔ بدون کامپایلر C++/GTK/ویندوز، بیلد بومی و امضای Authenticode قابل تأیید نبوده و به گردش‌کار `docs/voiceaccept-build-desktop-v3.yml` واگذار شده است.
+> ✅ **وضعیت نسخهٔ 2.0.2:** منطق Dart (رفع باز نشدن پنجرهٔ ویندوز، تعویق self-check، لاگ شروع، به‌روزرسانی خودکار، رمزگشایی/پخش همهٔ فرمت‌ها، رفع کرش ضبط) با ۴۹۲ تست تأیید شده است. کد بومی runnerها (لینوکس GTK/X11 و ویندوز Win32/COM + `voiceaccept_updater.exe`)، کتابخانه‌های FFI (`voicewhisper`/`voicetinyasr`/`voiceaudiocpp`) و باندل `voiceaccept-build-desktop-v3.yml` باید در GitHub Actions (یا سیستم دارای GTK/Visual Studio) کامپایل شوند؛ در محیط توسعهٔ بدون کامپایلر C++/GTK/ویندوز، بیلد بومی و امضای Authenticode قابل تأیید نبوده و به گردش‌کار `docs/voiceaccept-build-desktop-v3.yml` واگذار شده است.
 
 ```bash
 # کتابخانه‌های موتور دسکتاپ (اختیاری اما توصیه‌شده)

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
@@ -97,6 +98,13 @@ class DesktopEngineSelfCheck {
     FileExistsCheck? exists,
     EngineProbe? probe,
   }) async {
+    // v2.0.2: yield to the event loop FIRST. In v2.0.1 this method had no
+    // await before the native probes, so calling it ran DynamicLibrary.open +
+    // va_*_version/system_info synchronously on the caller's isolate task. If
+    // the caller awaited it before the first Flutter frame (v2.0.1 main.dart
+    // did, before runApp), a slow/hanging/crashing native library could block
+    // or kill the app before the Windows runner ever called Show().
+    await Future<void>.delayed(Duration.zero);
     final libs = libraries ?? DesktopEngineLibraries.detect(
       executablePath: executablePath,
       platformOverride: platformOverride,
@@ -105,7 +113,7 @@ class DesktopEngineSelfCheck {
     final check = probe ?? _defaultProbe;
     final entries = <DesktopEngineEntry>[];
 
-    void evaluate(String id, String titleFa, String? path) {
+    Future<void> evaluate(String id, String titleFa, String? path) async {
       if (path == null) {
         entries.add(DesktopEngineEntry(
           id: id,
@@ -117,6 +125,9 @@ class DesktopEngineSelfCheck {
         ));
         return;
       }
+      // One engine per event-loop turn: even if a DLL/SO load takes seconds,
+      // the UI isolate keeps processing frames in between.
+      await Future<void>.delayed(Duration.zero);
       EngineProbeResult result;
       try {
         result = check(id, path);
@@ -133,9 +144,9 @@ class DesktopEngineSelfCheck {
       ));
     }
 
-    evaluate('whisper', 'whisper.cpp (FFI)', libs.whisperLib);
-    evaluate('tinyasr', 'TinyASR (FFI)', libs.tinyAsrLib);
-    evaluate('audiocpp', 'audio.cpp (FFI)', libs.audioCppLib);
+    await evaluate('whisper', 'whisper.cpp (FFI)', libs.whisperLib);
+    await evaluate('tinyasr', 'TinyASR (FFI)', libs.tinyAsrLib);
+    await evaluate('audiocpp', 'audio.cpp (FFI)', libs.audioCppLib);
     return DesktopEngineSelfCheckResult(entries: entries, checkedAt: DateTime.now());
   }
 
@@ -220,10 +231,39 @@ String describeDesktopEngineSelfCheck(DesktopEngineSelfCheckResult result) {
 Future<DesktopEngineSelfCheckResult?> safeDesktopEngineSelfCheck() async {
   try {
     if (!DesktopPlatformSupport.current().isDesktop) return null;
+    // v2.0.2: never start probing in the same task as the caller.
+    await Future<void>.delayed(Duration.zero);
     return await DesktopEngineSelfCheck.run();
   } catch (_) {
     return null;
   }
+}
+
+/// v2.0.2: Schedules the desktop engine self-check strictly AFTER the first
+/// Flutter frame (plus a short delay), never before `runApp()`.
+///
+/// The Windows runner only calls `Show()` on the first frame callback, so any
+/// synchronous work before that frame keeps the window hidden. In v2.0.1 main()
+/// started the native probe before `runApp()` (and the async function body ran
+/// synchronously up to its first await — there was none), which is the likely
+/// cause of the user's «loading cursor for 2–3 s, then no window» report.
+void scheduleDesktopEngineSelfCheckAfterFirstFrame({
+  required void Function(void Function(Duration duration) callback) addPostFrameCallback,
+  required Future<DesktopEngineSelfCheckResult?> Function() selfCheck,
+  required void Function(DesktopEngineSelfCheckResult? result) onResult,
+  void Function(Object error, StackTrace stack)? onError,
+  Duration delay = const Duration(milliseconds: 300),
+}) {
+  addPostFrameCallback((duration) {
+    Future<void>.delayed(delay, () async {
+      try {
+        final result = await selfCheck();
+        onResult(result);
+      } catch (e, st) {
+        onError?.call(e, st);
+      }
+    });
+  });
 }
 
 /// Throws a clear Persian error when TinyASR is requested without its library.
