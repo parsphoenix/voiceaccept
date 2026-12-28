@@ -1,28 +1,34 @@
-name: Build Desktop v3 (Linux & Windows)
+name: Build Desktop v4 (Linux & Windows slim + Setup.exe)
 
-# VoiceAccept v2.0.2 desktop release pipeline (supersedes build-desktop-v2).
+# VoiceAccept v2.0.3 desktop release pipeline (supersedes build-desktop-v3).
 #
-# What changed vs v2 (see docs/V201_WORKFLOW_DIFF.md for the exact diff):
-# 1. TinyASR is REQUIRED on both OSes (continue-on-error removed).
-# 2. A verify step fails the job loudly if voicewhisper/voicetinyasr DLL/SO,
-# voiceaudiocpp, ffmpeg/ffplay/ffprobe or voiceaccept_updater.exe is missing
-# from the packaged bundle (v2.0.0 silently shipped without voicewhisper.dll
-# and voicetinyasr.dll).
-# 3. ffmpeg.exe / ffplay.exe / ffprobe.exe are bundled beside voiceaccept.exe
-# (Windows) and a static ffmpeg/ffplay/ffprobe is bundled in the Linux
-# bundle, so mp3/m4a/ogg/opus/flac/wma/webm import + playback work without
-# any user install.
-# 4. Default tag is v2.0.2; the checksums job includes an already-attached
-# Android APK in SHA256SUMS.txt so the in-app updater can verify all
-# three platform assets.
+# What changed vs v3:
+# 1. SLIM bundles: ffmpeg.exe / ffplay.exe / ffprobe.exe are NO LONGER bundled
+# (v3 Windows ZIP was ~290 MB because of them). The Windows portable ZIP is
+# ~25 MB and the Linux tar.gz ~23 MB. If the user has ffmpeg on PATH (or
+# beside the exe) the app finds and uses it; without it, WAV import/cloud
+# transcription still work and the UI explains the optional ffmpeg install.
+# 2. Windows produces TWO files:
+# - VoiceAccept-<tag>-windows-x64.zip (portable, slim)
+# - VoiceAccept-<tag>-windows-x64-Setup.exe (per-user Inno Setup installer,
+# no admin/UAC, installs to %LOCALAPPDATA%\Programs\VoiceAccept, creates
+# Desktop + Start Menu shortcuts, ships unins000.exe)
+# 3. Best-effort bundling of the MSVC runtime DLLs (vcruntime140.dll,
+# vcruntime140_1.dll, msvcp140.dll) beside voiceaccept.exe so the app starts
+# on a clean Windows 10 machine without the VC++ 2015-2022 Redistributable.
+# 4. SHA256SUMS.txt covers ALL FOUR release files (APK + Windows ZIP +
+# Windows Setup.exe + Linux tar.gz). Assets are attached with
+# `gh release upload --clobber` so existing RTL release notes are preserved.
+# 5. Default tag is v2.0.3; the desktop engine libraries are built for baseline
+# x86-64 (no AVX/AVX2 static instructions) so older laptops work.
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to attach artifacts to (e.g. v2.0.2)"
+        description: "Release tag to attach artifacts to (e.g. v2.0.3)"
         required: false
-        default: "v2.0.2"
+        default: "v2.0.3"
         type: string
   push:
     tags:
@@ -32,12 +38,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-desktop-v3-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  group: build-desktop-v4-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   build-linux:
-    name: Linux x64 release
+    name: Linux x64 release (slim)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -53,7 +59,7 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           fi
           TAG="$(printf '%s' "$TAG" | tr -cd 'A-Za-z0-9._-')"
-          [ -z "$TAG" ] && TAG="v2.0.2"
+          [ -z "$TAG" ] && TAG="v2.0.3"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Resolved tag: $TAG"
 
@@ -68,7 +74,7 @@ jobs:
       - name: Setup Rust (TinyASR desktop engine)
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build desktop engine — whisper.cpp (required)
+      - name: Build desktop engine — whisper.cpp (required, baseline x86-64)
         shell: bash
         run: VOICEACCEPT_ENGINES=whisper bash tool/build_desktop_engines.sh
 
@@ -106,27 +112,15 @@ jobs:
       - name: Build Linux release
         run: flutter build linux --release
 
-      - name: Bundle desktop engine libraries + ffmpeg/ffplay/ffprobe
+      - name: Bundle desktop engine libraries (NO ffmpeg — slim bundle)
         shell: bash
         run: |
           BUNDLE=build/linux/x64/release/bundle
           mkdir -p "$BUNDLE/lib"
           cp -v build/desktop_engines/*.so "$BUNDLE/lib/"
-          # v2.0.1: bundle a static ffmpeg build so mp3/m4a/ogg/opus/flac/wma/webm
-          # decoding and History playback work without installing anything.
-          FF_URL="https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz"
-          if curl -fsSL --retry 3 -o /tmp/ffmpeg-static.tar.xz "$FF_URL"; then
-            mkdir -p /tmp/ffmpeg-static
-            tar -xJf /tmp/ffmpeg-static.tar.xz -C /tmp/ffmpeg-static --strip-components=1
-            for tool in ffmpeg ffplay ffprobe; do
-              if [ -f "/tmp/ffmpeg-static/$tool" ]; then
-                cp -v "/tmp/ffmpeg-static/$tool" "$BUNDLE/$tool"
-                chmod +x "$BUNDLE/$tool"
-              fi
-            done
-          else
-            echo "::warning::Could not download static ffmpeg; Linux bundle relies on system ffmpeg (sudo apt install ffmpeg)."
-          fi
+          # v2.0.3: intentionally do NOT bundle ffmpeg/ffplay/ffprobe. The app
+          # discovers a system ffmpeg if the user has one installed.
+          rm -f "$BUNDLE/ffmpeg" "$BUNDLE/ffplay" "$BUNDLE/ffprobe"
           ls -la "$BUNDLE" "$BUNDLE/lib"
 
       - name: Verify Linux bundle
@@ -136,7 +130,9 @@ jobs:
           test -x "$BUNDLE/voiceaccept" || { echo "::error::voiceaccept executable missing"; exit 1; }
           test -f "$BUNDLE/lib/libvoicewhisper.so" || { echo "::error::libvoicewhisper.so not bundled"; exit 1; }
           test -f "$BUNDLE/lib/libvoicetinyasr.so" || { echo "::error::libvoicetinyasr.so not bundled"; exit 1; }
-          if [ ! -x "$BUNDLE/ffmpeg" ]; then echo "::warning::ffmpeg is not bundled in the Linux package"; fi
+          for tool in ffmpeg ffplay ffprobe; do
+            if [ -e "$BUNDLE/$tool" ]; then echo "::error::$tool must not be bundled in the slim package"; exit 1; fi
+          done
 
       - name: Package Linux bundle
         shell: bash
@@ -155,7 +151,7 @@ jobs:
           if-no-files-found: error
 
   build-windows:
-    name: Windows x64 release
+    name: Windows x64 release (slim ZIP + Setup.exe)
     runs-on: windows-latest
     env:
       # Optional Authenticode certificate (base64 .pfx) — never printed.
@@ -175,14 +171,14 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           fi
           TAG="$(printf '%s' "$TAG" | tr -cd 'A-Za-z0-9._-')"
-          [ -z "$TAG" ] && TAG="v2.0.2"
+          [ -z "$TAG" ] && TAG="v2.0.3"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Resolved tag: $TAG"
 
       - name: Setup Rust (TinyASR desktop engine)
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build desktop engine — whisper.cpp (required)
+      - name: Build desktop engine — whisper.cpp (required, baseline x86-64)
         shell: pwsh
         run: pwsh -NoProfile -File tool/build_desktop_engines.ps1 -Engines whisper
 
@@ -226,7 +222,7 @@ jobs:
         shell: bash
         run: flutter build windows --release
 
-      - name: Bundle desktop engine DLLs + ffmpeg/ffplay/ffprobe
+      - name: Bundle desktop engine DLLs + MSVC runtime (NO ffmpeg — slim bundle)
         shell: pwsh
         run: |
           $bundle = "build\windows\x64\runner\Release"
@@ -234,23 +230,22 @@ jobs:
           Get-ChildItem "build\desktop_engines\*.dll" -ErrorAction SilentlyContinue | ForEach-Object {
             Copy-Item -Force $_.FullName $bundle
           }
-          # v2.0.1: bundle ffmpeg.exe + ffplay.exe + ffprobe.exe beside the app so
-          # mp3/m4a/ogg/opus/flac/wma/webm import and History playback work with
-          # no user install. Try winget (preinstalled on windows-latest), then choco.
-          $ffmpeg = $null
-          try {
-            winget install --id Gyan.FFmpeg --silent --accept-package-agreements --accept-source-agreements --disable-interactivity --no-upgrade 2>$null | Out-Null
-          } catch { Write-Host "winget install failed: $_" }
-          $ffmpeg = Get-ChildItem -Path "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter "ffmpeg.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($null -eq $ffmpeg) {
-            try { choco install ffmpeg -y --no-progress | Out-Null } catch { Write-Host "choco install failed: $_" }
-            $ffmpeg = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib\ffmpeg" -Recurse -Filter "ffmpeg.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          }
-          if ($null -eq $ffmpeg) { throw "ffmpeg.exe not found after install; cannot bundle ffmpeg" }
-          $ffDir = $ffmpeg.Directory.FullName
+          # v2.0.3: intentionally NO ffmpeg/ffplay/ffprobe (v3 ZIP was 290 MB).
           foreach ($tool in @("ffmpeg.exe", "ffplay.exe", "ffprobe.exe")) {
-            $src = Join-Path $ffDir $tool
-            if (Test-Path $src) { Copy-Item -Force $src $bundle } else { Write-Warning "$tool missing from $ffDir" }
+            $stray = Join-Path $bundle $tool
+            if (Test-Path $stray) { Remove-Item -Force $stray }
+          }
+          # v2.0.3: best-effort copy of the MSVC C/C++ runtime DLLs beside the
+          # exe so the app launches on a clean Windows 10 PC that does not have
+          # the VC++ 2015-2022 x64 Redistributable installed.
+          foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
+            $src = Join-Path $env:SystemRoot "System32\$dll"
+            if (Test-Path $src) {
+              Copy-Item -Force $src $bundle
+              Write-Host "Bundled MSVC runtime: $dll"
+            } else {
+              Write-Warning "MSVC runtime $dll not found in System32; not bundled (users may need the VC++ 2015-2022 x64 Redistributable)."
+            }
           }
           Get-ChildItem $bundle | Select-Object Name, Length
 
@@ -258,11 +253,14 @@ jobs:
         shell: pwsh
         run: |
           $bundle = "build\windows\x64\runner\Release"
-          $required = @("voiceaccept.exe", "voiceaccept_updater.exe", "voicewhisper.dll", "voicetinyasr.dll", "flutter_windows.dll", "ffmpeg.exe")
+          $required = @("voiceaccept.exe", "voiceaccept_updater.exe", "voicewhisper.dll", "voicetinyasr.dll", "flutter_windows.dll")
           foreach ($name in $required) {
             if (-not (Test-Path (Join-Path $bundle $name))) { throw "Required file missing from Windows bundle: $name" }
           }
-          foreach ($optional in @("voiceaudiocpp.dll", "audiocpp.dll", "ffplay.exe", "ffprobe.exe")) {
+          foreach ($forbidden in @("ffmpeg.exe", "ffplay.exe", "ffprobe.exe")) {
+            if (Test-Path (Join-Path $bundle $forbidden)) { throw "$forbidden must not be bundled in the slim package" }
+          }
+          foreach ($optional in @("voiceaudiocpp.dll", "audiocpp.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
             if (-not (Test-Path (Join-Path $bundle $optional))) { Write-Warning "Optional file missing from bundle: $optional" }
           }
           Get-ChildItem $bundle | Select-Object Name, Length
@@ -296,7 +294,7 @@ jobs:
         run: |
           Write-Warning "WINDOWS_CERT_PFX_BASE64 secret is not set — publishing UNSIGNED Windows build. SmartScreen will show 'Unknown publisher'; verify SHA256SUMS.txt."
 
-      - name: Package Windows bundle
+      - name: Package Windows portable ZIP (slim)
         shell: pwsh
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
@@ -306,18 +304,77 @@ jobs:
           Compress-Archive -Path "$src\*" -DestinationPath $zip -Force
           Get-Item $zip | Select-Object FullName, Length
 
-      - name: Upload Windows artifact
+      - name: Build Inno Setup installer (Setup.exe, per-user, no admin)
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $appVersion = $tag.TrimStart('v')
+          $src = (Resolve-Path "build\windows\x64\runner\Release").Path
+          $outDir = (Resolve-Path ".").Path
+
+          $isccPath = $null
+          $cmd = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if ($null -ne $cmd) { $isccPath = $cmd.Source }
+          if ($null -eq $isccPath) {
+            foreach ($candidate in @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            )) {
+              if (Test-Path $candidate) { $isccPath = $candidate; break }
+            }
+          }
+          if ($null -eq $isccPath) {
+            Write-Host "Inno Setup not found; installing with Chocolatey..."
+            choco install innosetup -y --no-progress
+            foreach ($candidate in @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            )) {
+              if (Test-Path $candidate) { $isccPath = $candidate; break }
+            }
+          }
+          if ($null -eq $isccPath) { throw "Inno Setup compiler (ISCC.exe) not found" }
+          Write-Host "Using ISCC: $isccPath"
+          & $isccPath "/DAppVersion=$appVersion" "/DAppTag=$tag" "/DSourceDir=$src" "/DOutputDir=$outDir" "windows\installer\voiceaccept.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          $setup = "VoiceAccept-$tag-windows-x64-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "Setup.exe was not produced: $setup" }
+          Get-Item $setup | Select-Object FullName, Length
+
+      - name: Sign Setup.exe (optional — only if WINDOWS_CERT_PFX_BASE64 secret exists)
+        if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $setup = "VoiceAccept-$tag-windows-x64-Setup.exe"
+          $pfxPath = Join-Path $env:RUNNER_TEMP "voiceaccept-cert.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if ($null -eq $signtool) { throw "signtool.exe not found in Windows SDK" }
+          & $signtool.FullName sign /fd SHA256 /f $pfxPath /p "$env:WINDOWS_CERT_PASSWORD" `
+            /tr "http://timestamp.digicert.com" /td SHA256 $setup
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed for $setup" }
+          Remove-Item -Force $pfxPath -ErrorAction SilentlyContinue
+          Write-Host "Authenticode signing completed for $setup."
+
+      - name: Upload Windows artifacts (ZIP + Setup.exe)
         uses: actions/upload-artifact@v4
         with:
           name: release-windows-x64
-          path: VoiceAccept-${{ steps.meta.outputs.tag }}-windows-x64.zip
+          path: |
+            VoiceAccept-${{ steps.meta.outputs.tag }}-windows-x64.zip
+            VoiceAccept-${{ steps.meta.outputs.tag }}-windows-x64-Setup.exe
           if-no-files-found: error
 
   publish-checksums:
-    name: SHA256SUMS + GitHub Release
+    name: SHA256SUMS (4 files) + GitHub Release assets
     runs-on: ubuntu-latest
     needs: [build-linux, build-windows]
     steps:
+      - name: Checkout (for installer script reference only)
+        uses: actions/checkout@v4
+
       - name: Download built artifacts
         uses: actions/download-artifact@v4
         with:
@@ -334,8 +391,9 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           fi
           TAG="$(printf '%s' "$TAG" | tr -cd 'A-Za-z0-9._-')"
-          [ -z "$TAG" ] && TAG="v2.0.2"
+          [ -z "$TAG" ] && TAG="v2.0.3"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag: $TAG"
 
       - name: Include already-attached Android APK in SHA256SUMS
         shell: bash
@@ -348,12 +406,26 @@ jobs:
           fi
           ls -la dist
 
-      - name: Generate SHA256SUMS.txt
+      - name: Verify all four files are present
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          for f in \
+            "dist/VoiceAccept-$TAG-linux-x64.tar.gz" \
+            "dist/VoiceAccept-$TAG-windows-x64.zip" \
+            "dist/VoiceAccept-$TAG-windows-x64-Setup.exe"; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          ls dist/*.apk >/dev/null 2>&1 || { echo "::error::no Android APK found on release $TAG"; exit 1; }
+
+      - name: Generate SHA256SUMS.txt (APK + ZIP + Setup.exe + tar.gz)
         shell: bash
         run: |
           cd dist
-          sha256sum * > SHA256SUMS.txt
+          rm -f SHA256SUMS.txt
+          sha256sum VoiceAccept-*.tar.gz VoiceAccept-*.zip VoiceAccept-*-Setup.exe VoiceAccept-*.apk > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          echo "Lines: $(wc -l < SHA256SUMS.txt)"
 
       - name: Upload SHA256SUMS.txt artifact
         uses: actions/upload-artifact@v4
@@ -362,15 +434,18 @@ jobs:
           path: dist/SHA256SUMS.txt
           if-no-files-found: error
 
-      - name: Attach all assets to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          files: |
-            dist/VoiceAccept-${{ steps.meta.outputs.tag }}-linux-x64.tar.gz
-            dist/VoiceAccept-${{ steps.meta.outputs.tag }}-windows-x64.zip
-            dist/SHA256SUMS.txt
-          fail_on_unmatched_files: true
-          overwrite_files: true
+      - name: Attach all assets to GitHub Release (preserves existing release notes)
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "VoiceAccept $TAG" --notes "VoiceAccept $TAG"
+          fi
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
+            "dist/VoiceAccept-$TAG-linux-x64.tar.gz" \
+            "dist/VoiceAccept-$TAG-windows-x64.zip" \
+            "dist/VoiceAccept-$TAG-windows-x64-Setup.exe" \
+            "dist/SHA256SUMS.txt"
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name'
