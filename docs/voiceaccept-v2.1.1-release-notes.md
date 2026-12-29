@@ -46,23 +46,24 @@
 
 ## 📦 فایل‌های نسخهٔ <span dir="ltr">v2.1.1</span>
 
-| فایل | پلتفرم | حجم | نکته |
+| فایل | پلتفرم | حجم | SHA-256 |
 |---|---|---|---|
-| `VoiceAccept-v2.1.1-release.apk` | Android (arm64-v8a + armeabi-v7a) | ۳۱٫۸۳ مگابایت (33,379,355 بایت) | minSdk 24 · targetSdk 34 · compileSdk 36 · امضای v1+v2+v3 |
-| `VoiceAccept-v2.1.1-windows-x64-Setup.exe` | Windows 10+ x64 | — | نصب‌کنندهٔ per-user (Inno Setup، بدون Admin/UAC) |
-| `VoiceAccept-v2.1.1-windows-x64.zip` | Windows 10+ x64 | — | نسخهٔ پرتابل کم‌حجم (بدون `ffmpeg`) |
-| `VoiceAccept-v2.1.1-linux-x64.tar.gz` | Linux x64 | — | بستهٔ کم‌حجم (بدون `ffmpeg`) |
-| `SHA256SUMS.txt` | — | — | هش SHA-256 هر چهار فایل |
+| `VoiceAccept-v2.1.1-release.apk` | Android (arm64-v8a + armeabi-v7a) | ۳۱٫۸۳ مگابایت (33,379,355 بایت) | `1b9e86047f4704efcfe01ad876133deb0b935bd63856f95e8d9db9066052a98f` |
+| `VoiceAccept-v2.1.1-windows-x64-Setup.exe` | Windows 10+ x64 | ۲۰٫۵۱ مگابایت (21,503,183 بایت) | `b9076faba699d4797331cfcda935c08d10dc97838647e1512cf4a77f11629304` |
+| `VoiceAccept-v2.1.1-windows-x64.zip` | Windows 10+ x64 | ۲۴٫۵۱ مگابایت (25,697,589 بایت) | `a308b05b97a39804b04ebc0a14b5e323a1d8b34be03c4427b809591c1a18ff16` |
+| `VoiceAccept-v2.1.1-linux-x64.tar.gz` | Linux x64 | ۲۲٫۴۳ مگابایت (23,516,171 بایت) | `c21c21a84d7243629cffce2d3105193d5e76a38689f36aaa318dd8c84deb109b` |
+| `SHA256SUMS.txt` | — | ۴۰۷ بایت | `ee0a5c9861e31ad672a1dfb9810f7e792a1568b956140987134ce4d71ef916c0` |
 
-- APK: SHA-256 `1b9e86047f4704efcfe01ad876133deb0b935bd63856f95e8d9db9066052a98f`
-- قطعیت اندازه و هش فایل‌های دسکتاپ در `SHA256SUMS.txt` همین ریلیز آمده است.
+- APK: `minSdk 24` · `targetSdk 34` · `compileSdk 36` · `extractNativeLibs=true` · امضای `v1+v2+v3` با همان کلید (`6c44ef48…be4e`).
+- بسته‌های دسکتاپ کم‌حجم‌اند (بدون `ffmpeg`)؛ `Setup.exe` نصب‌کنندهٔ per-user بدون Admin/UAC است.
+- ریلیزهای قبلی (`v2.1.0` و `v2.0.3`) دست‌نخورده باقی مانده‌اند.
 
 ## ✅ تأییدها
 
 - `flutter analyze --no-fatal-infos`: بدون خطا و هشدار.
 - `flutter test`: کل تست‌ها سبز، شامل تست‌های جدید `v2.1.1` برای حالت Lombalo، واژه‌نامهٔ فایلی و ایمپورت دسته‌ای، matcher سریع، دانلودر HTTP واقعی، پیش‌فرض‌های به‌روزرسانی، تغییرات ویندوز و نسخه.
 - APK واقعی نسخهٔ `2.1.1+19` با همان کلید (`6c44ef48…be4e`)، `versionCode=19`، `extractNativeLibs=true` و بدون ارجاع Accessibility ساخته و بررسی شد.
-- بیلدهای ویندوز و لینوکس در GitHub Actions (گردش‌کار Build Desktop v4) ساخته و هر چهار فایل با HTTP 200 و SHA-256 تأیید شدند.
+- بیلدهای ویندوز و لینوکس در GitHub Actions (گردش‌کار Build Desktop v4، اجرای موفق `52420428781`) ساخته شدند و هر چهار فایل + `SHA256SUMS.txt` با HTTP 200 و تطبیق کامل SHA-256 تأیید شدند.
 
 </div>
 
