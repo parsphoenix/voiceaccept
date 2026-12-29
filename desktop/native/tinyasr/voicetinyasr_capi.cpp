@@ -123,11 +123,13 @@ VA_EXPORT const char *va_tinyasr_languages_json(void *handle) {
     return g_last_json.c_str();
 }
 
-VA_EXPORT const char *va_tinyasr_transcribe_json(void *handle,
-                                                 const float *samples,
-                                                 int n_samples,
-                                                 const char *language,
-                                                 int beam_size) {
+VA_EXPORT const char *va_tinyasr_transcribe_ctx_json(void *handle,
+                                                       const float *samples,
+                                                       int n_samples,
+                                                       const char *language,
+                                                       int beam_size,
+                                                       const char *context,
+                                                       float context_score) {
     const std::string lang = language != nullptr ? std::string(language) : std::string();
     if (handle == nullptr) {
         g_last_json = emptyResultJson(lang, "tinyasr model not loaded");
@@ -146,6 +148,17 @@ VA_EXPORT const char *va_tinyasr_transcribe_json(void *handle,
         const std::string msg = err[0] != '\0' ? std::string(err) : std::string("invalid language for this pack");
         g_last_json = emptyResultJson(lang, msg);
         return g_last_json.c_str();
+    }
+    // v2.1.1: context biasing (hotword phrases) with a safe score ceiling.
+    // tinyasr_file_set_context(f, title, description, caption, score) — the
+    // phrase list is passed as `title`; score is clamped to <= 7.0f so the
+    // model never starts repeating/hallucinating the biased phrases.
+    if (context != nullptr && context[0] != '\0') {
+        float score = context_score;
+        if (score > 7.0f) score = 7.0f;
+        if (score > 0.0f) {
+            tinyasr_file_set_context(file, context, nullptr, nullptr, score);
+        }
     }
     const int kChunk = 16000;
     for (int offset = 0; offset < n_samples; offset += kChunk) {
@@ -172,6 +185,14 @@ VA_EXPORT const char *va_tinyasr_transcribe_json(void *handle,
     json += "}";
     g_last_json = std::move(json);
     return g_last_json.c_str();
+}
+
+VA_EXPORT const char *va_tinyasr_transcribe_json(void *handle,
+                                                 const float *samples,
+                                                 int n_samples,
+                                                 const char *language,
+                                                 int beam_size) {
+    return va_tinyasr_transcribe_ctx_json(handle, samples, n_samples, language, beam_size, nullptr, 0.0f);
 }
 
 }  // extern "C"

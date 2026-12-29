@@ -10,7 +10,11 @@ class HfApiException implements Exception {
   final int? statusCode;
   final String? detail;
 
-  HfApiException(this.message, {this.statusCode, this.detail});
+  /// v2.1.1: true for transient failures (HTTP 5xx/408/429) that the download
+  /// manager may retry automatically after a short backoff.
+  final bool retryable;
+
+  HfApiException(this.message, {this.statusCode, this.detail, this.retryable = false});
 
   @override
   String toString() => detail == null ? message : '$message ($detail)';

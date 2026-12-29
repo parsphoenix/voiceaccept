@@ -313,6 +313,65 @@ Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeTranscribeJson(
     return utf8ToJstring(env, json);
 }
 
+JNIEXPORT jstring JNICALL
+Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeTranscribeJsonCtx(
+        JNIEnv *env, jclass /*clazz*/, jlong handle, jfloatArray samples_array,
+        jstring language, jint beams, jstring context_param, jfloat context_score) {
+    const std::string lang = jstringToUtf8(env, language);
+    if (handle == 0) return utf8ToJstring(env, emptyResultJson(lang, "مدل TinyASR بارگذاری نشده است"));
+    auto *m = reinterpret_cast<const tinyasr_models *>(static_cast<intptr_t>(handle));
+    const jsize n_samples = samples_array != nullptr ? env->GetArrayLength(samples_array) : 0;
+    if (n_samples <= 0) return utf8ToJstring(env, emptyResultJson(lang, ""));
+
+    char err[512];
+    err[0] = '\0';
+    const uint32_t beam = static_cast<uint32_t>(beams > 0 ? std::min<int>(beams, 16) : 1);
+    tinyasr_file *f = tinyasr_file_new(m, lang.c_str(), beam, err, sizeof err);
+    if (f == nullptr) {
+        const std::string msg = err[0] != '\0' ? std::string(err)
+                                               : std::string("زبان برای این پک TinyASR معتبر نیست");
+        return utf8ToJstring(env, emptyResultJson(lang, msg));
+    }
+
+    const std::string ctx = jstringToUtf8(env, context_param);
+    if (!ctx.empty() && context_score > 0.0f) {
+        float score = context_score > 7.0f ? 7.0f : context_score;
+        tinyasr_file_set_context(f, ctx.c_str(), nullptr, nullptr, score);
+    }
+    jfloat *samples = env->GetFloatArrayElements(samples_array, nullptr);
+    if (samples == nullptr) {
+        tinyasr_file_free(f);
+        return utf8ToJstring(env, emptyResultJson(lang, "حافظهٔ صوتی در دسترس نیست"));
+    }
+    // Feed in 1-second chunks so internal buffers stay small.
+    const jsize kChunk = 16000;
+    for (jsize off = 0; off < n_samples; off += kChunk) {
+        const jsize len = std::min(kChunk, n_samples - off);
+        tinyasr_file_push(f, samples + off, static_cast<size_t>(len));
+    }
+    tinyasr_file_finish(f);
+    env->ReleaseFloatArrayElements(samples_array, samples, JNI_ABORT);
+
+    std::vector<std::string> pieces;
+    while (true) {
+        const char *piece = tinyasr_file_next(f);
+        if (piece == nullptr) break;
+        if (piece[0] == '\0') continue;
+        pieces.emplace_back(piece);
+    }
+    const char *file_lang = tinyasr_file_lang(f);
+    const std::string out_lang = (file_lang != nullptr && file_lang[0] != '\0') ? file_lang : lang;
+    tinyasr_file_free(f);
+
+    std::string json = "{\"language\":\"";
+    json += jsonEscape(out_lang);
+    json += "\",\"error\":\"\",\"pieces\":";
+    json += jsonArrayOfStrings(pieces);
+    json += "}";
+    return utf8ToJstring(env, json);
+}
+
+
 // Live/session decode: uses tinyasr_session_new + push/finish, collecting
 // commit events and the final partial words. Exposed for v1.4.0 streaming.
 JNIEXPORT jstring JNICALL
@@ -383,6 +442,81 @@ Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeTranscribeLiveJson(
     json += "}";
     return utf8ToJstring(env, json);
 }
+
+JNIEXPORT jstring JNICALL
+Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeTranscribeLiveJsonCtx(
+        JNIEnv *env, jclass /*clazz*/, jlong handle, jfloatArray samples_array,
+        jstring language, jint beams, jstring context_param, jfloat context_score) {
+    const std::string lang = jstringToUtf8(env, language);
+    if (handle == 0) return utf8ToJstring(env, emptyResultJson(lang, "مدل TinyASR بارگذاری نشده است"));
+    auto *m = reinterpret_cast<const tinyasr_models *>(static_cast<intptr_t>(handle));
+    const jsize n_samples = samples_array != nullptr ? env->GetArrayLength(samples_array) : 0;
+    if (n_samples <= 0) return utf8ToJstring(env, emptyResultJson(lang, ""));
+
+    char err[512];
+    err[0] = '\0';
+    const uint32_t beam = static_cast<uint32_t>(beams > 0 ? std::min<int>(beams, 16) : 1);
+    tinyasr_session *s = tinyasr_session_new(m, lang.c_str(), nullptr, beam, 0, err, sizeof err);
+    if (s == nullptr) {
+        const std::string msg = err[0] != '\0' ? std::string(err)
+                                               : std::string("زبان برای این پک TinyASR معتبر نیست");
+        return utf8ToJstring(env, emptyResultJson(lang, msg));
+    }
+    const std::string ctx = jstringToUtf8(env, context_param);
+    if (!ctx.empty() && context_score > 0.0f) {
+        float score = context_score > 7.0f ? 7.0f : context_score;
+        tinyasr_session_set_context(s, ctx.c_str(), nullptr, nullptr, score);
+    }
+    jfloat *samples = env->GetFloatArrayElements(samples_array, nullptr);
+    if (samples == nullptr) {
+        tinyasr_session_free(s);
+        return utf8ToJstring(env, emptyResultJson(lang, "حافظهٔ صوتی در دسترس نیست"));
+    }
+    std::string events;
+    const jsize kChunk = 16000;
+    for (jsize off = 0; off < n_samples; off += kChunk) {
+        const jsize len = std::min(kChunk, n_samples - off);
+        const char *ev = tinyasr_session_push(s, samples + off, static_cast<size_t>(len));
+        if (ev != nullptr) events += ev;
+    }
+    const char *fin = tinyasr_session_finish(s);
+    if (fin != nullptr) events += fin;
+    env->ReleaseFloatArrayElements(samples_array, samples, JNI_ABORT);
+
+    const char *sess_lang = tinyasr_session_lang(s);
+    const std::string out_lang = (sess_lang != nullptr && sess_lang[0] != '\0') ? sess_lang : lang;
+    tinyasr_session_free(s);
+
+    std::vector<LiveWord> commits;
+    std::vector<LiveWord> partial;
+    collectLiveEvents(events, commits, partial);
+    std::string piece = "[";
+    bool first = true;
+    auto addWord = [&](const LiveWord &w) {
+        if (!first) piece += ",";
+        first = false;
+        piece += "{\"text\":";
+        piece += w.textJson.empty() ? "\"\"" : w.textJson;
+        piece += ",\"start\":";
+        piece += std::to_string(w.start);
+        piece += ",\"end\":";
+        piece += std::to_string(w.end);
+        piece += "}";
+    };
+    for (const auto &w : commits) addWord(w);
+    for (const auto &w : partial) addWord(w);
+    piece += "]";
+
+    std::vector<std::string> pieces;
+    if (piece.size() > 2) pieces.push_back(piece);
+    std::string json = "{\"language\":\"";
+    json += jsonEscape(out_lang);
+    json += "\",\"error\":\"\",\"pieces\":";
+    json += jsonArrayOfStrings(pieces);
+    json += "}";
+    return utf8ToJstring(env, json);
+}
+
 
 // ---------------------------------------------------------------------------
 // tinylid — spoken language identification (same libtinyasr.a, tinylid.h).

@@ -84,7 +84,7 @@ class DesktopFileDialogCommands {
   static String filterFa(String kind) => switch (kind) {
         'audio' => 'فایل‌های صوتی (*.wav *.mp3 *.m4a *.aac *.wma *.flac *.ogg *.opus) | *.wav *.mp3 *.m4a *.aac *.wma *.flac *.ogg *.opus',
         'backup' => 'پشتیبان VoiceAccept (*.vab) | *.vab',
-        'dictionary' => 'فایل متنی (*.txt *.tsv *.csv) | *.txt *.tsv *.csv',
+        'dictionary' => 'فایل واژه‌نامه (*.txt *.tsv *.csv *.json) | *.txt *.tsv *.csv *.json',
         'model' => 'مدل‌ها (*.bin *.gguf *.ggml *.tzf *.tzf.gz) | *.bin *.gguf *.ggml *.tzf *.gz',
         _ => 'همهٔ فایل‌ها | *',
       };
@@ -217,7 +217,7 @@ class _DesktopPathDialogState extends State<_DesktopPathDialog> {
         'audio' =>
           'مثلاً ~/Downloads/voice.wav — WAV بدون ابزار اضافه؛ روی ویندوز mp3/m4a/aac/wma/flac با Media Foundation بدون ffmpeg',
         'backup' => 'مثلاً ~/Downloads/VoiceAccept/voiceaccept_backup_14050101_120000.vab',
-        'dictionary' => 'مثلاً ~/Downloads/words.txt  (هر خط: spoken => replacement)',
+        'dictionary' => 'مثلاً ~/Downloads/words.txt  (هر خط: spoken => replacement؛ .txt و .csv و .json پشتیبانی می‌شوند)',
         'model' => 'مثلاً ~/Downloads/ggml-base-q5_1.bin  (Whisper ‎.bin/‎.ggml/‎.gguf برای ‎whisper-cli)',
         _ => 'مسیر کامل فایل',
       };

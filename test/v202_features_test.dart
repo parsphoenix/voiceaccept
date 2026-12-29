@@ -27,20 +27,20 @@ void main() {
   });
 
   group('version', () {
-    test('AppVersion is 2.1.0+18 and matches pubspec, About text, Runner.rc, build script', () {
-      expect(AppVersion.version, '2.1.0');
-      expect(AppVersion.build, 18);
-      expect(AppVersion.full, '2.1.0+18');
+    test('AppVersion is 2.1.1+19 and matches pubspec, About text, Runner.rc, build script', () {
+      expect(AppVersion.version, '2.1.1');
+      expect(AppVersion.build, 19);
+      expect(AppVersion.full, '2.1.1+19');
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.1.0+18'));
+      expect(pubspec, contains('version: 2.1.1+19'));
       final settings = File('lib/ui/settings_screen.dart').readAsStringSync();
-      expect(settings, contains('VoiceAccept 2.1.0'));
-      expect(settings, contains('نسخهٔ 2.1.0 (build 18)'));
+      expect(settings, contains('VoiceAccept 2.1.1'));
+      expect(settings, contains('نسخهٔ 2.1.1 (build 19)'));
       final rc = File('windows/runner/Runner.rc').readAsStringSync();
-      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,0,18'));
-      expect(rc, contains('#define VERSION_AS_STRING "2.1.0"'));
+      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,1,19'));
+      expect(rc, contains('#define VERSION_AS_STRING "2.1.1"'));
       final buildSh = File('build-apk.sh').readAsStringSync();
-      expect(buildSh, contains('VERSION=2.1.0'));
+      expect(buildSh, contains('VERSION=2.1.1'));
     });
 
     test('v2.0.2+16 is not older than release v2.0.2 and v2.0.1 sees the update', () {
@@ -93,8 +93,8 @@ void main() {
       StartupLog.beginRun(now: DateTime(2026, 12, 29, 1, 5, 0, 0), file: logFile);
       StartupLog.log('second run');
       final content = logFile.readAsStringSync();
-      expect(content, contains('===== VoiceAccept 2.1.0+18 startup 2026-12-29 01:02:03.045'));
-      expect(content, contains('===== VoiceAccept 2.1.0+18 startup 2026-12-29 01:05:00.000'));
+      expect(content, contains('===== VoiceAccept 2.1.1+19 startup 2026-12-29 01:02:03.045'));
+      expect(content, contains('===== VoiceAccept 2.1.1+19 startup 2026-12-29 01:05:00.000'));
       expect(content, contains('main() start'));
       expect(content, contains('second run'));
       // two runs → two headers (append, never truncate)

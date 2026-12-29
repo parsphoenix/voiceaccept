@@ -444,21 +444,21 @@ void main() {
   });
 
   group('v2.1.0 version + workflow', () {
-    test('AppVersion is 2.1.0+18 and matches pubspec, About text, Runner.rc, build script', () {
-      expect(AppVersion.version, '2.1.0');
-      expect(AppVersion.build, 18);
-      expect(AppVersion.full, '2.1.0+18');
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 2.1.0+18'));
+    test('AppVersion is 2.1.1+19 and matches pubspec, About text, Runner.rc, build script', () {
+      expect(AppVersion.version, '2.1.1');
+      expect(AppVersion.build, 19);
+      expect(AppVersion.full, '2.1.1+19');
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 2.1.1+19'));
       final settings = File('lib/ui/settings_screen.dart').readAsStringSync();
-      expect(settings, contains('VoiceAccept 2.1.0'));
-      expect(settings, contains('نسخهٔ 2.1.0 (build 18)'));
+      expect(settings, contains('VoiceAccept 2.1.1'));
+      expect(settings, contains('نسخهٔ 2.1.1 (build 19)'));
       final rc = File('windows/runner/Runner.rc').readAsStringSync();
-      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,0,18'));
-      expect(rc, contains('#define VERSION_AS_STRING "2.1.0"'));
-      expect(File('build-apk.sh').readAsStringSync(), contains('VERSION=2.1.0'));
-      expect(VersionComparator.isUpdateAvailable(current: '2.1.0+18', latestTag: 'v2.1.0'), isFalse);
-      expect(VersionComparator.isUpdateAvailable(current: '2.0.3+17', latestTag: 'v2.1.0'), isTrue);
-      expect(SemVer.parse('2.1.0+18')!.compareTo(SemVer.parse('v2.1.0')!), 0);
+      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,1,19'));
+      expect(rc, contains('#define VERSION_AS_STRING "2.1.1"'));
+      expect(File('build-apk.sh').readAsStringSync(), contains('VERSION=2.1.1'));
+      expect(VersionComparator.isUpdateAvailable(current: '2.1.1+19', latestTag: 'v2.1.1'), isFalse);
+      expect(VersionComparator.isUpdateAvailable(current: '2.1.0+18', latestTag: 'v2.1.1'), isTrue);
+      expect(SemVer.parse('2.1.1+19')!.compareTo(SemVer.parse('v2.1.1')!), 0);
     });
 
     test('desktop workflow accepts the release tag input and docs/downloads copies match it', () {

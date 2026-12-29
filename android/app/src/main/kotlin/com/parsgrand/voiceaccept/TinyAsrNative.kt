@@ -19,8 +19,28 @@ object TinyAsrNative {
     external fun nativeLanguages(handle: Long): String
     external fun nativeTranscribeJson(handle: Long, samples: FloatArray, language: String, beams: Int): String
 
+    /** v2.1.1: same as [nativeTranscribeJson] plus context/hotword biasing (score clamped <= 7.0). */
+    external fun nativeTranscribeJsonCtx(
+        handle: Long,
+        samples: FloatArray,
+        language: String,
+        beams: Int,
+        context: String,
+        contextScore: Float,
+    ): String
+
     /** Live/session decode using tinyasr_session_push/finish (partial events). */
     external fun nativeTranscribeLiveJson(handle: Long, samples: FloatArray, language: String, beams: Int): String
+
+    /** v2.1.1: live/session decode with context biasing (`tinyasr_session_set_context`). */
+    external fun nativeTranscribeLiveJsonCtx(
+        handle: Long,
+        samples: FloatArray,
+        language: String,
+        beams: Int,
+        context: String,
+        contextScore: Float,
+    ): String
 
     // ---- tinylid (spoken language identification, bundled tinylid.bin) ----
     external fun nativeLidInit(modelBytes: ByteArray, vadPath: String?): Long

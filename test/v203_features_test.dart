@@ -27,25 +27,25 @@ void main() {
   });
 
   group('v2.0.3 version', () {
-    test('AppVersion is 2.1.0+18 and matches pubspec, About text, Runner.rc, build script', () {
-      expect(AppVersion.version, '2.1.0');
-      expect(AppVersion.build, 18);
-      expect(AppVersion.full, '2.1.0+18');
+    test('AppVersion is 2.1.1+19 and matches pubspec, About text, Runner.rc, build script', () {
+      expect(AppVersion.version, '2.1.1');
+      expect(AppVersion.build, 19);
+      expect(AppVersion.full, '2.1.1+19');
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.1.0+18'));
+      expect(pubspec, contains('version: 2.1.1+19'));
       final settings = File('lib/ui/settings_screen.dart').readAsStringSync();
-      expect(settings, contains('VoiceAccept 2.1.0'));
-      expect(settings, contains('نسخهٔ 2.1.0 (build 18)'));
+      expect(settings, contains('VoiceAccept 2.1.1'));
+      expect(settings, contains('نسخهٔ 2.1.1 (build 19)'));
       final rc = File('windows/runner/Runner.rc').readAsStringSync();
-      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,0,18'));
-      expect(rc, contains('#define VERSION_AS_STRING "2.1.0"'));
+      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,1,19'));
+      expect(rc, contains('#define VERSION_AS_STRING "2.1.1"'));
       final buildSh = File('build-apk.sh').readAsStringSync();
-      expect(buildSh, contains('VERSION=2.1.0'));
+      expect(buildSh, contains('VERSION=2.1.1'));
     });
 
-    test('v2.1.0+18 is not older than release v2.1.0 and v2.0.3 sees the update', () {
-      expect(VersionComparator.isUpdateAvailable(current: '2.1.0+18', latestTag: 'v2.1.0'), isFalse);
-      expect(VersionComparator.isUpdateAvailable(current: '2.0.3+17', latestTag: 'v2.1.0'), isTrue);
+    test('v2.1.1+19 is not older than release v2.1.1 and v2.1.0 sees the update', () {
+      expect(VersionComparator.isUpdateAvailable(current: '2.1.1+19', latestTag: 'v2.1.1'), isFalse);
+      expect(VersionComparator.isUpdateAvailable(current: '2.1.0+18', latestTag: 'v2.1.1'), isTrue);
     });
   });
 
@@ -177,7 +177,7 @@ void main() {
       StartupLog.beginRun(now: DateTime(2026, 12, 29, 2, 3, 4, 5), file: logFile);
       StartupLog.log('self-check: probing whisper at C:\\App\\voicewhisper.dll');
       final content = logFile.readAsStringSync();
-      expect(content, contains('===== VoiceAccept 2.1.0+18 startup 2026-12-29 02:03:04.005'));
+      expect(content, contains('===== VoiceAccept 2.1.1+19 startup 2026-12-29 02:03:04.005'));
       expect(content, contains('self-check: probing whisper at C:\\App\\voicewhisper.dll'));
     });
   });

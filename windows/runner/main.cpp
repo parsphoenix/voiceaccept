@@ -40,6 +40,55 @@ Win32Window::Point ResolveInitialWindowOrigin(const RECT& work,
   return Win32Window::Point(static_cast<unsigned int>(x), static_cast<unsigned int>(y));
 }
 
+// v2.1.1: the CreateWindow size above is the *client* logical size guessed from
+// the DPI scale; the real outer window is taller by the title bar and borders
+// (~39-45 px) and Windows adds a DPI shadow margin. Measure the actual outer
+// rectangle with GetWindowRect, read the monitor work area below/above/beside
+// the taskbar with GetMonitorInfoW(rcWork), clamp the OUTER rectangle inside
+// it with an 8 px safe margin, and center the window inside the work area.
+// All math is in real physical pixels.
+void ClampWindowToWorkArea(HWND hwnd, int margin) {
+  if (hwnd == nullptr) return;
+  RECT wr{};
+  if (!::GetWindowRect(hwnd, &wr)) {
+    StartupLogAppend("wWinMain: GetWindowRect failed");
+    return;
+  }
+  HMONITOR monitor = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(mi);
+  if (!::GetMonitorInfoW(monitor, &mi)) {
+    StartupLogAppend("wWinMain: GetMonitorInfoW failed");
+    return;
+  }
+  const RECT work = mi.rcWork;
+  const int avail_w = (work.right - work.left) - margin * 2;
+  const int avail_h = (work.bottom - work.top) - margin * 2;
+  if (avail_w <= 0 || avail_h <= 0) return;
+  int width = wr.right - wr.left;
+  int height = wr.bottom - wr.top;
+  const int measured_w = width;
+  const int measured_h = height;
+  if (width > avail_w) width = avail_w;
+  if (height > avail_h) height = avail_h;
+  if (width < 1) width = 1;
+  if (height < 1) height = 1;
+  const int x = work.left + margin + (avail_w - width) / 2;
+  const int y = work.top + margin + (avail_h - height) / 2;
+  ::SetWindowPos(hwnd, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+  RECT after{};
+  ::GetWindowRect(hwnd, &after);
+  const std::string log = "wWinMain: clamp outer=" + std::to_string(measured_w) + "x" +
+                          std::to_string(measured_h) + " @(" + std::to_string(wr.left) + "," +
+                          std::to_string(wr.top) + ") work=(" + std::to_string(work.left) + "," +
+                          std::to_string(work.top) + ")-" + std::to_string(work.right) + "x" +
+                          std::to_string(work.bottom) + " -> outer=" +
+                          std::to_string(after.right - after.left) + "x" +
+                          std::to_string(after.bottom - after.top) + " @(" +
+                          std::to_string(after.left) + "," + std::to_string(after.top) + ")";
+  StartupLogAppend(log.c_str());
+}
+
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -108,6 +157,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // On the user's Windows 10 laptop the first-frame callback never arrived and
   // the window stayed hidden; this shows, paints, focuses and raises it now.
   window.Show();
+  // v2.1.1: clamp the REAL outer window (title bar + borders included) inside
+  // the monitor work area — the Windows taskbar in any edge (bottom/top/left/
+  // right) is excluded by rcWork, so the bottom edge can never hide under it.
+  ClampWindowToWorkArea(window.GetHandle(), 8);
   ::UpdateWindow(window.GetHandle());
   ::SetForegroundWindow(window.GetHandle());
   ::BringWindowToTop(window.GetHandle());

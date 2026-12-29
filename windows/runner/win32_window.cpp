@@ -3,9 +3,45 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
+#include <algorithm>
+
 #include "resource.h"
 
 namespace {
+
+// v2.1.1: keeps a window rectangle (outer size, including title bar and
+// borders) inside the monitor's work area (the area left over after the
+// taskbar in any edge: bottom/top/left/right). [margin] is the minimum safe
+// gap to the work-area edges in physical pixels.
+void ClampRectToWorkArea(RECT* rect, int margin) {
+  if (rect == nullptr) return;
+  HMONITOR monitor = MonitorFromRect(rect, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(mi);
+  if (!GetMonitorInfoW(monitor, &mi)) return;
+  RECT work = mi.rcWork;
+  if (margin > 0) {
+    InflateRect(&work, -margin, -margin);
+    if (work.right - work.left < 120 || work.bottom - work.top < 120) work = mi.rcWork;
+  }
+  int width = rect->right - rect->left;
+  int height = rect->bottom - rect->top;
+  const int avail_w = work.right - work.left;
+  const int avail_h = work.bottom - work.top;
+  if (avail_w <= 0 || avail_h <= 0) return;
+  if (width > avail_w) width = avail_w;
+  if (height > avail_h) height = avail_h;
+  int x = rect->left;
+  int y = rect->top;
+  if (x + width > work.right) x = work.right - width;
+  if (y + height > work.bottom) y = work.bottom - height;
+  if (x < work.left) x = work.left;
+  if (y < work.top) y = work.top;
+  rect->left = x;
+  rect->top = y;
+  rect->right = x + width;
+  rect->bottom = y + height;
+}
 
 /// Window attribute that enables dark mode window decorations.
 ///
@@ -187,13 +223,59 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    case WM_GETMINMAXINFO: {
+      // v2.1.1: maximizing/resizing can never push the outer window below the
+      // taskbar or outside the monitor work area, and the minimum track size
+      // is clamped so it always fits even on small high-DPI displays.
+      LRESULT result = DefWindowProc(window_handle_, message, wparam, lparam);
+      auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+      if (info != nullptr) {
+        HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (GetMonitorInfoW(monitor, &mi)) {
+          const LONG work_w = mi.rcWork.right - mi.rcWork.left;
+          const LONG work_h = mi.rcWork.bottom - mi.rcWork.top;
+          if (work_w > 0 && work_h > 0) {
+            info->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left;
+            info->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top;
+            info->ptMaxSize.x = work_w;
+            info->ptMaxSize.y = work_h;
+            if (info->ptMaxTrackSize.x <= 0 || info->ptMaxTrackSize.x > work_w) {
+              info->ptMaxTrackSize.x = work_w;
+            }
+            if (info->ptMaxTrackSize.y <= 0 || info->ptMaxTrackSize.y > work_h) {
+              info->ptMaxTrackSize.y = work_h;
+            }
+            const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+            const double scale = dpi > 0 ? static_cast<double>(dpi) / 96.0 : 1.0;
+            LONG min_w = static_cast<LONG>(340 * scale);
+            LONG min_h = static_cast<LONG>(520 * scale);
+            const LONG safe_work_w = std::max<LONG>(200, work_w - 16);
+            const LONG safe_work_h = std::max<LONG>(300, work_h - 16);
+            if (min_w > safe_work_w) min_w = safe_work_w;
+            if (min_h > safe_work_h) min_h = safe_work_h;
+            if (info->ptMinTrackSize.x < min_w) info->ptMinTrackSize.x = min_w;
+            if (info->ptMinTrackSize.y < min_h) info->ptMinTrackSize.y = min_h;
+            if (info->ptMinTrackSize.x > info->ptMaxTrackSize.x) {
+              info->ptMinTrackSize.x = info->ptMaxTrackSize.x;
+            }
+            if (info->ptMinTrackSize.y > info->ptMaxTrackSize.y) {
+              info->ptMinTrackSize.y = info->ptMaxTrackSize.y;
+            }
+          }
+        }
+      }
+      return result;
+    }
+
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
-      LONG newWidth = newRectSize->right - newRectSize->left;
-      LONG newHeight = newRectSize->bottom - newRectSize->top;
-
-      SetWindowPos(hwnd, nullptr, newRectSize->left, newRectSize->top, newWidth,
-                   newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+      RECT target = *newRectSize;
+      ClampRectToWorkArea(&target, 8);
+      SetWindowPos(hwnd, nullptr, target.left, target.top,
+                   target.right - target.left, target.bottom - target.top,
+                   SWP_NOZORDER | SWP_NOACTIVATE);
 
       return 0;
     }

@@ -177,16 +177,16 @@ void main() {
   // 1. Version + release/asset/semver/checksum logic
   // -------------------------------------------------------------------------
   group('version & update logic', () {
-    test('AppVersion matches pubspec.yaml (2.1.0+18) and About screen text', () {
+    test('AppVersion matches pubspec.yaml (2.1.1+19) and About screen text', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       expect(pubspec, contains('version: ${AppVersion.version}+${AppVersion.build}'));
-      expect(AppVersion.full, '2.1.0+18');
+      expect(AppVersion.full, '2.1.1+19');
       final settings = File('lib/ui/settings_screen.dart').readAsStringSync();
-      expect(settings, contains('VoiceAccept 2.1.0'));
-      expect(settings, contains('نسخهٔ 2.1.0 (build 18)'));
+      expect(settings, contains('VoiceAccept 2.1.1'));
+      expect(settings, contains('نسخهٔ 2.1.1 (build 19)'));
       final rc = File('windows/runner/Runner.rc').readAsStringSync();
-      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,0,18'));
-      expect(rc, contains('#define VERSION_AS_STRING "2.1.0"'));
+      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,1,19'));
+      expect(rc, contains('#define VERSION_AS_STRING "2.1.1"'));
     });
 
     test('SemVer parses tags, build metadata and pre-releases', () {
@@ -289,14 +289,14 @@ void main() {
       );
     });
 
-    test('AppSettings persists the new update toggles and defaults are on', () {
+    test('AppSettings persists the update toggles (v2.1.1 defaults are OFF)', () {
       const d = AppSettings();
-      expect(d.updateCheckOnStartup, isTrue);
-      expect(d.updateAutoApply, isTrue);
-      final changed = d.copyWith(updateCheckOnStartup: false, updateAutoApply: false);
+      expect(d.updateCheckOnStartup, isFalse);
+      expect(d.updateAutoApply, isFalse);
+      final changed = d.copyWith(updateCheckOnStartup: true, updateAutoApply: true);
       final restored = AppSettings.fromJson(changed.toJson());
-      expect(restored.updateCheckOnStartup, isFalse);
-      expect(restored.updateAutoApply, isFalse);
+      expect(restored.updateCheckOnStartup, isTrue);
+      expect(restored.updateAutoApply, isTrue);
     });
   });
 

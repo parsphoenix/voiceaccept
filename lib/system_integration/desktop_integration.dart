@@ -386,6 +386,20 @@ class DesktopNativeBridge {
     } catch (_) {}
   }
 
+  /// v2.1.1: native microphone diagnostics for the last `micStart` attempt
+  /// (device count, error key, MMRESULT code/name). Empty on older runners.
+  static Future<Map<String, Object?>> micDiagnostics() async {
+    try {
+      final map = await channel.invokeMethod<Map>('micDiagnostics');
+      if (map == null) return const {};
+      return map.cast<String, Object?>();
+    } on MissingPluginException {
+      return const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// v2.1.0: Windows HKCU Run startup entry (`setStartup` / `getStartup`).
   static Future<Map<String, Object?>> setStartup(bool enabled) async {
     try {

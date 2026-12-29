@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:voiceaccept/storage/models.dart';
 import 'package:voiceaccept/ui/app_shell.dart';
+import 'package:voiceaccept/ui/dictionary_screen.dart';
 import 'package:voiceaccept/ui/providers.dart';
 import 'package:voiceaccept/ui/settings_screen.dart';
 
@@ -35,6 +36,15 @@ void main() {
     await tester.tap(find.text('واژه‌نامه'));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('واژه‌نامه و اصطلاحات'), findsOneWidget);
+    expect(find.text('فایل‌های واژه‌نامه'), findsOneWidget);
+    // v2.1.1: the file + manual-rule cards sit above the language section, so
+    // scroll the dictionary list to reach it.
+    final dictScrollable = find.descendant(
+      of: find.byType(DictionaryScreen),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(find.text('حالت زبان'), 260,
+        scrollable: dictScrollable.first, maxScrolls: 30);
     expect(find.text('حالت زبان'), findsWidgets);
 
     // Tab 4: History & snippets
@@ -113,7 +123,10 @@ void main() {
     await tester.tap(find.text('استریمینگ'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('حالت استریمینگ'), findsOneWidget);
-    expect(find.text('شروع استریم'), findsWidgets);
+    // v2.1.1: the bottom «شروع استریم / شروع ضبط» bar and its timer were removed
+    // from the first screen; the round studio mic button remains the main control.
+    expect(find.text('شروع استریم'), findsNothing);
+    expect(find.text('شروع ضبط'), findsNothing);
   });
 
   testWidgets('Settings: per-section reset buttons, bubble mode and encrypted backup cards', (tester) async {

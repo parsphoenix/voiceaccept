@@ -234,7 +234,7 @@ class _UpdateCardState extends ConsumerState<UpdateCard> {
             title: const Text('بررسی خودکار به‌روزرسانی در شروع برنامه',
                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
             subtitle: const Text(
-              'در هر بار اجرا، بی‌صدا و بدون معطلی GitHub Releases را بررسی می‌کند؛ اگر اینترنت نباشد پیامی نشان داده نمی‌شود.',
+              'پیش‌فرض خاموش است. با روشن کردن، در هر بار اجرا بی‌صدا و بدون معطلی GitHub Releases را بررسی می‌کند؛ اگر اینترنت نباشد پیامی نشان داده نمی‌شود.',
               style: TextStyle(fontSize: 11, height: 1.55),
             ),
             value: settings.updateCheckOnStartup,
@@ -244,7 +244,7 @@ class _UpdateCardState extends ConsumerState<UpdateCard> {
             contentPadding: EdgeInsets.zero,
             title: const Text('به‌روزرسانی خودکار (دانلود، تأیید و نصب)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
             subtitle: const Text(
-              'روشن: به‌محض پیدا شدن نسخهٔ جدید، خودکار دانلود، با SHA256SUMS تأیید و نصب می‌شود. '
+              'پیش‌فرض خاموش است. روشن: به‌محض پیدا شدن نسخهٔ جدید، خودکار دانلود، با SHA256SUMS تأیید و نصب می‌شود. '
               'خاموش: فقط خبر می‌دهد و دکمهٔ «دانلود و نصب» را نشان می‌دهد.',
               style: TextStyle(fontSize: 11, height: 1.55),
             ),

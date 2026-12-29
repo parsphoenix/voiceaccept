@@ -87,7 +87,8 @@ class DesktopNative {
   bool StartMic(const std::string& device, int sample_rate);
   void StopMic();
   void FlushMicPending();
-  void OnMicData(MicState* state, void* header_ptr);
+  void MicCaptureLoop(MicState* state);
+  flutter::EncodableMap MicDiagnostics();
 
   bool SetStartup(bool enabled);
   std::string GetStartup();
@@ -112,11 +113,6 @@ class DesktopNative {
                                       UINT message,
                                       WPARAM wparam,
                                       LPARAM lparam);
-  static void CALLBACK WaveInProc(HWAVEIN wavein,
-                                  UINT message,
-                                  DWORD_PTR instance,
-                                  DWORD_PTR param1,
-                                  DWORD_PTR param2);
   static unsigned __stdcall DecodeThreadProc(void* param);
 
   HWND main_window_ = nullptr;
@@ -137,6 +133,10 @@ class DesktopNative {
   std::wstring tray_language_ = L"auto";
   std::wstring tray_state_ = L"idle";
   UINT taskbar_created_message_ = 0;
+  // v2.1.1: last native microphone failure, exposed to Dart through
+  // `micDiagnostics` so the UI can show a precise Persian message.
+  std::string mic_last_error_;
+  int mic_last_mmresult_ = 0;
 };
 
 #endif  // RUNNER_DESKTOP_NATIVE_H_

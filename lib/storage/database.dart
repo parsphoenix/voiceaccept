@@ -9,7 +9,7 @@ import '../system_integration/desktop_support.dart';
 /// Local SQLite database (sqflite) holding history, installed models registry,
 /// custom dictionary, voice snippets and settings.
 class AppDatabase {
-  static const int _version = 5;
+  static const int _version = 6;
   static const String _fileName = 'voiceaccept.db';
 
   /// Current schema version (v2 adds the `(created_at DESC, id DESC)` index
@@ -57,6 +57,18 @@ class AppDatabase {
     'CREATE INDEX IF NOT EXISTS idx_transcriptions_folder_created ON transcriptions(folder_id, created_at DESC, id DESC)',
   ];
 
+  /// Schema v6 (v2.1.1): imported dictionary files (`dictionary_sources`) and
+  /// `dictionary.source_id` linking each imported rule to its file. Existing
+  /// hand-added rules keep `source_id = NULL` and are untouched.
+  static const List<String> v6Statements = [
+    'ALTER TABLE dictionary ADD COLUMN source_id INTEGER',
+    'CREATE TABLE IF NOT EXISTS dictionary_sources ('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, path TEXT, '
+        'enabled INTEGER NOT NULL DEFAULT 1, entry_count INTEGER NOT NULL DEFAULT 0, '
+        'byte_size INTEGER NOT NULL DEFAULT 0, imported_at INTEGER NOT NULL DEFAULT 0)',
+    'CREATE INDEX IF NOT EXISTS idx_dictionary_source ON dictionary(source_id)',
+  ];
+
   /// Default folders seeded on first creation and on the v5 migration.
   static const List<(String, String, String, int)> defaultFolders = [
     ('work', 'کاری', '#3B82F6', 0),
@@ -64,6 +76,7 @@ class AppDatabase {
     ('idea', 'ایده', '#F59E0B', 2),
   ];
 
+  /// Default folder rows inserted on first creation and on the v5 migration.
   static List<String> defaultFolderInsertStatements() => [
         for (final f in defaultFolders)
           "INSERT OR IGNORE INTO folders(id, name, color_hex, sort_order, created_at) VALUES('${f.$1}', '${f.$2}', '${f.$3}', ${f.$4}, 0)",
@@ -139,6 +152,31 @@ class AppDatabase {
         for (final stmt in defaultFolderInsertStatements()) {
           await db.execute(stmt);
         }
+        await db.execute('''
+          CREATE TABLE dictionary_sources (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            path TEXT,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            entry_count INTEGER NOT NULL DEFAULT 0,
+            byte_size INTEGER NOT NULL DEFAULT 0,
+            imported_at INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE dictionary (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            spoken TEXT NOT NULL,
+            replacement TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'phonetic',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            is_custom INTEGER NOT NULL DEFAULT 1,
+            pack_id TEXT,
+            source_id INTEGER
+          )
+        ''');
+        await db.execute('CREATE INDEX idx_dictionary_source ON dictionary(source_id)');
 
         await db.execute('''
           CREATE TABLE models (
@@ -155,18 +193,6 @@ class AppDatabase {
             selected INTEGER NOT NULL DEFAULT 0,
             last_rtf REAL,
             supported INTEGER NOT NULL DEFAULT 1
-          )
-        ''');
-
-        await db.execute('''
-          CREATE TABLE dictionary (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            spoken TEXT NOT NULL,
-            replacement TEXT NOT NULL,
-            kind TEXT NOT NULL DEFAULT 'phonetic',
-            enabled INTEGER NOT NULL DEFAULT 1,
-            is_custom INTEGER NOT NULL DEFAULT 1,
-            pack_id TEXT
           )
         ''');
 
@@ -211,6 +237,12 @@ class AppDatabase {
             await db.execute(stmt);
           }
           for (final stmt in defaultFolderInsertStatements()) {
+            await db.execute(stmt);
+          }
+        }
+        // v5 → v6: imported dictionary files + source_id on rules (v2.1.1).
+        if (oldVersion < 6) {
+          for (final stmt in v6Statements) {
             await db.execute(stmt);
           }
         }

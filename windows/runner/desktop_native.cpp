@@ -33,6 +33,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -799,10 +800,15 @@ struct DesktopNative::PillState {
 struct DesktopNative::MicState {
   DesktopNative* owner = nullptr;
   HWAVEIN wavein = nullptr;
+  HANDLE event = nullptr;
+  std::thread thread;
   static constexpr int kBufferCount = 4;
   static constexpr int kBufferBytes = 8192;
   WAVEHDR headers[kBufferCount]{};
   std::vector<int16_t> buffers[kBufferCount];
+  // v2.1.1: only `pending` is shared between the capture thread and the UI
+  // thread; all waveIn* calls and all header/buffer access stay on the
+  // capture thread (or on the UI thread only after that thread is joined).
   std::mutex mutex;
   std::vector<uint8_t> pending;
   std::atomic<bool> flush_posted{false};
@@ -1059,6 +1065,10 @@ void DesktopNative::HandleMethodCall(
     const std::string device = args != nullptr ? MapString(*args, "device") : std::string();
     const int sample_rate = args != nullptr ? static_cast<int>(MapDouble(*args, "sampleRate", 16000.0)) : 16000;
     result->Success(flutter::EncodableValue(StartMic(device, sample_rate)));
+    return;
+  }
+  if (method == "micDiagnostics") {
+    result->Success(flutter::EncodableValue(MicDiagnostics()));
     return;
   }
   if (method == "micStop") {
@@ -1589,8 +1599,8 @@ flutter::EncodableValue DesktopNative::PickFile(const std::string& kind) {
     AppendFilterString(&filter, L"*.*");
   } else if (kind == "dictionary") {
     title = L"انتخاب فایل واژه‌نامه";
-    AppendFilterString(&filter, L"فایل متنی (*.txt;*.tsv;*.csv)");
-    AppendFilterString(&filter, L"*.txt;*.tsv;*.csv");
+    AppendFilterString(&filter, L"فایل واژه‌نامه (*.txt;*.tsv;*.csv;*.json)");
+    AppendFilterString(&filter, L"*.txt;*.tsv;*.csv;*.json");
     AppendFilterString(&filter, L"همهٔ فایل‌ها (*.*)");
     AppendFilterString(&filter, L"*.*");
   } else if (kind == "model") {
@@ -1638,32 +1648,58 @@ flutter::EncodableValue DesktopNative::PickFile(const std::string& kind) {
   return flutter::EncodableValue(map);
 }
 
-// ---- v2.1.0: native Windows microphone capture (waveIn) --------------------
+// ---- v2.1.0 / v2.1.1: native Windows microphone capture (waveIn) ----------
 
-void CALLBACK DesktopNative::WaveInProc(HWAVEIN wavein,
-                                        UINT message,
-                                        DWORD_PTR instance,
-                                        DWORD_PTR param1,
-                                        DWORD_PTR param2) {
-  (void)wavein;
-  (void)param2;
-  if (message != WIM_DATA || instance == 0) return;
-  auto* state = reinterpret_cast<MicState*>(instance);
-  auto* header = reinterpret_cast<WAVEHDR*>(param1);
-  if (state == nullptr || header == nullptr || state->owner == nullptr) return;
-  state->owner->OnMicData(state, header);
+namespace {
+
+// v2.1.1: human-readable MMRESULT for startup.log and the UI diagnostics.
+std::string MmresultName(MMRESULT mr) {
+  switch (mr) {
+    case MMSYSERR_NOERROR: return "MMSYSERR_NOERROR(0)";
+    case MMSYSERR_ERROR: return "MMSYSERR_ERROR(1)";
+    case MMSYSERR_BADDEVICEID: return "MMSYSERR_BADDEVICEID(2)";
+    case MMSYSERR_NOTENABLED: return "MMSYSERR_NOTENABLED(3)";
+    case MMSYSERR_ALLOCATED: return "MMSYSERR_ALLOCATED(4)";
+    case MMSYSERR_INVALHANDLE: return "MMSYSERR_INVALHANDLE(5)";
+    case MMSYSERR_NODRIVER: return "MMSYSERR_NODRIVER(6)";
+    case MMSYSERR_NOMEM: return "MMSYSERR_NOMEM(7)";
+    case MMSYSERR_NOTSUPPORTED: return "MMSYSERR_NOTSUPPORTED(8)";
+    case MMSYSERR_BADERRNUM: return "MMSYSERR_BADERRNUM(9)";
+    case MMSYSERR_INVALFLAG: return "MMSYSERR_INVALFLAG(10)";
+    case MMSYSERR_INVALPARAM: return "MMSYSERR_INVALPARAM(11)";
+    case WAVERR_BADFORMAT: return "WAVERR_BADFORMAT(32)";
+    case WAVERR_STILLPLAYING: return "WAVERR_STILLPLAYING(33)";
+    case WAVERR_UNPREPARED: return "WAVERR_UNPREPARED(34)";
+    case WAVERR_SYNC: return "WAVERR_SYNC(35)";
+    default:
+      return "MMRESULT(" + std::to_string(static_cast<unsigned int>(mr)) + ")";
+  }
 }
+
+void MicLog(const std::string& message) {
+  StartupLogAppend(("mic: " + message).c_str());
+}
+
+}  // namespace
 
 flutter::EncodableList DesktopNative::ListMicDevices() {
   flutter::EncodableList out;
   const UINT count = ::waveInGetNumDevs();
+  MicLog("waveInGetNumDevs=" + std::to_string(count));
   for (UINT i = 0; i < count; ++i) {
     WAVEINCAPSW caps{};
-    if (::waveInGetDevCapsW(i, &caps, static_cast<UINT>(sizeof(WAVEINCAPSW))) == MMSYSERR_NOERROR) {
+    const MMRESULT mr =
+        ::waveInGetDevCapsW(i, &caps, static_cast<UINT>(sizeof(WAVEINCAPSW)));
+    if (mr == MMSYSERR_NOERROR) {
+      const std::string name = WideToUtf8(caps.szPname);
+      MicLog("device[" + std::to_string(i) + "]=\"" + name +
+             "\" channels=" + std::to_string(static_cast<int>(caps.wChannels)));
       flutter::EncodableMap map;
       map[Ev("index")] = flutter::EncodableValue(static_cast<int32_t>(i));
-      map[Ev("name")] = flutter::EncodableValue(WideToUtf8(caps.szPname));
+      map[Ev("name")] = flutter::EncodableValue(name);
       out.push_back(flutter::EncodableValue(map));
+    } else {
+      MicLog("waveInGetDevCapsW(" + std::to_string(i) + ") failed: " + MmresultName(mr));
     }
   }
   return out;
@@ -1680,6 +1716,17 @@ bool DesktopNative::StartMic(const std::string& device, int sample_rate) {
   mic_->prev = 0.0;
   mic_->pos = 0.0;
   mic_->convert_init = false;
+  mic_last_error_.clear();
+  mic_last_mmresult_ = MMSYSERR_NOERROR;
+
+  const UINT num_devs = ::waveInGetNumDevs();
+  MicLog("StartMic enter: device='" + device + "' waveInGetNumDevs=" + std::to_string(num_devs));
+  if (num_devs == 0) {
+    mic_last_error_ = "no_input_device";
+    mic_last_mmresult_ = MMSYSERR_NODRIVER;
+    MicLog("StartMic failed: no recording device (waveInGetNumDevs=0)");
+    return false;
+  }
 
   UINT device_index = WAVE_MAPPER;
   if (device.rfind("winmic:", 0) == 0) {
@@ -1688,107 +1735,211 @@ bool DesktopNative::StartMic(const std::string& device, int sample_rate) {
       char* end = nullptr;
       const long parsed = std::strtol(rest.c_str(), &end, 10);
       if (end != rest.c_str() && *end == '\0' && parsed >= 0) {
-        device_index = static_cast<UINT>(parsed);
+        if (static_cast<UINT>(parsed) < num_devs) {
+          device_index = static_cast<UINT>(parsed);
+        } else {
+          MicLog("requested device index " + std::to_string(parsed) +
+                 " does not exist (waveInGetNumDevs=" + std::to_string(num_devs) +
+                 ") -> fallback to WAVE_MAPPER");
+        }
       }
     }
   }
 
-  const int rates[] = {16000, 48000, 44100, 32000, 22050, 8000};
-  const int channel_options[] = {1, 2};
+  HANDLE event_handle = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  if (event_handle == nullptr) {
+    mic_last_error_ = "event_create_failed";
+    mic_last_mmresult_ = static_cast<int>(::GetLastError());
+    MicLog("CreateEventW failed err=" + std::to_string(::GetLastError()));
+    return false;
+  }
+
   WAVEFORMATEX chosen{};
   bool opened = false;
-  for (size_t r = 0; r < sizeof(rates) / sizeof(rates[0]) && !opened; ++r) {
-    for (size_t c = 0; c < sizeof(channel_options) / sizeof(channel_options[0]) && !opened; ++c) {
-      WAVEFORMATEX wfx{};
-      wfx.wFormatTag = WAVE_FORMAT_PCM;
-      wfx.nChannels = static_cast<WORD>(channel_options[c]);
-      wfx.nSamplesPerSec = static_cast<DWORD>(rates[r]);
-      wfx.wBitsPerSample = 16;
-      wfx.nBlockAlign = static_cast<WORD>(channel_options[c] * 2);
-      wfx.nAvgBytesPerSec = static_cast<DWORD>(rates[r] * channel_options[c] * 2);
-      wfx.cbSize = 0;
-      HWAVEIN handle = nullptr;
-      const MMRESULT mr = ::waveInOpen(
-          &handle, device_index, &wfx,
-          reinterpret_cast<DWORD_PTR>(&DesktopNative::WaveInProc),
-          reinterpret_cast<DWORD_PTR>(mic_.get()), CALLBACK_FUNCTION);
-      if (mr == MMSYSERR_NOERROR && handle != nullptr) {
-        mic_->wavein = handle;
-        chosen = wfx;
-        opened = true;
+  MMRESULT last_open_mr = MMSYSERR_NOERROR;
+  // Try the explicitly selected device first; if it cannot be opened (stale
+  // index, unplugged device, busy) fall back to the Windows default mapper.
+  const UINT candidates[2] = {device_index, WAVE_MAPPER};
+  const int candidate_count = device_index == WAVE_MAPPER ? 1 : 2;
+  for (int ci = 0; ci < candidate_count && !opened; ++ci) {
+    const UINT idx = candidates[ci];
+    const int rates[] = {16000, 48000, 44100, 32000, 22050, 8000};
+    const int channel_options[] = {1, 2};
+    for (size_t r = 0; r < sizeof(rates) / sizeof(rates[0]) && !opened; ++r) {
+      for (size_t c = 0; c < sizeof(channel_options) / sizeof(channel_options[0]) && !opened; ++c) {
+        WAVEFORMATEX wfx{};
+        wfx.wFormatTag = WAVE_FORMAT_PCM;
+        wfx.nChannels = static_cast<WORD>(channel_options[c]);
+        wfx.nSamplesPerSec = static_cast<DWORD>(rates[r]);
+        wfx.wBitsPerSample = 16;
+        wfx.nBlockAlign = static_cast<WORD>(channel_options[c] * 2);
+        wfx.nAvgBytesPerSec = static_cast<DWORD>(rates[r] * channel_options[c] * 2);
+        wfx.cbSize = 0;
+        HWAVEIN handle = nullptr;
+        // v2.1.1: CALLBACK_EVENT + a dedicated capture thread instead of
+        // CALLBACK_FUNCTION. Calling waveInAddBuffer or taking a mutex inside
+        // a waveIn callback is unsafe and can deadlock the audio thread.
+        const MMRESULT mr = ::waveInOpen(
+            &handle, idx, &wfx, reinterpret_cast<DWORD_PTR>(event_handle), 0,
+            CALLBACK_EVENT);
+        if (mr == MMSYSERR_NOERROR && handle != nullptr) {
+          mic_->wavein = handle;
+          chosen = wfx;
+          opened = true;
+          MicLog("waveInOpen ok idx=" + std::to_string(idx) +
+                 " rate=" + std::to_string(rates[r]) +
+                 " channels=" + std::to_string(channel_options[c]));
+        } else {
+          last_open_mr = mr;
+          MicLog("waveInOpen failed idx=" + std::to_string(idx) +
+                 " rate=" + std::to_string(rates[r]) +
+                 " channels=" + std::to_string(channel_options[c]) +
+                 " -> " + MmresultName(mr));
+        }
       }
     }
+    if (!opened && idx != WAVE_MAPPER) {
+      MicLog("device index " + std::to_string(idx) + " failed -> fallback to WAVE_MAPPER");
+    }
   }
-  if (!opened) return false;
+  if (!opened) {
+    ::CloseHandle(event_handle);
+    mic_last_error_ = "wavein_open_failed";
+    mic_last_mmresult_ = static_cast<int>(last_open_mr);
+    MicLog("StartMic failed: waveInOpen never succeeded; last=" + MmresultName(last_open_mr));
+    return false;
+  }
+  mic_->event = event_handle;
   mic_->channels = static_cast<int>(chosen.nChannels);
   mic_->sample_rate = static_cast<int>(chosen.nSamplesPerSec);
+
   for (int i = 0; i < MicState::kBufferCount; ++i) {
     mic_->buffers[i].assign(static_cast<size_t>(MicState::kBufferBytes / 2), 0);
     WAVEHDR& hdr = mic_->headers[i];
     std::memset(&hdr, 0, sizeof(hdr));
     hdr.lpData = reinterpret_cast<LPSTR>(mic_->buffers[i].data());
     hdr.dwBufferLength = static_cast<DWORD>(MicState::kBufferBytes);
-    if (::waveInPrepareHeader(mic_->wavein, &hdr, static_cast<UINT>(sizeof(WAVEHDR))) !=
-        MMSYSERR_NOERROR) {
+    const MMRESULT prep = ::waveInPrepareHeader(mic_->wavein, &hdr, static_cast<UINT>(sizeof(WAVEHDR)));
+    if (prep != MMSYSERR_NOERROR) {
+      mic_last_error_ = "wavein_prepare_failed";
+      mic_last_mmresult_ = static_cast<int>(prep);
+      MicLog("waveInPrepareHeader[" + std::to_string(i) + "] failed: " + MmresultName(prep));
       StopMic();
       return false;
     }
-    if (::waveInAddBuffer(mic_->wavein, &hdr, static_cast<UINT>(sizeof(WAVEHDR))) !=
-        MMSYSERR_NOERROR) {
+    const MMRESULT add = ::waveInAddBuffer(mic_->wavein, &hdr, static_cast<UINT>(sizeof(WAVEHDR)));
+    if (add != MMSYSERR_NOERROR) {
+      mic_last_error_ = "wavein_add_buffer_failed";
+      mic_last_mmresult_ = static_cast<int>(add);
+      MicLog("waveInAddBuffer[" + std::to_string(i) + "] failed: " + MmresultName(add));
       StopMic();
       return false;
     }
   }
-  if (::waveInStart(mic_->wavein) != MMSYSERR_NOERROR) {
+  const MMRESULT start_mr = ::waveInStart(mic_->wavein);
+  if (start_mr != MMSYSERR_NOERROR) {
+    mic_last_error_ = "wavein_start_failed";
+    mic_last_mmresult_ = static_cast<int>(start_mr);
+    MicLog("waveInStart failed: " + MmresultName(start_mr));
     StopMic();
     return false;
   }
+  MicState* state = mic_.get();
+  mic_->thread = std::thread([this, state]() { MicCaptureLoop(state); });
+  MicLog("StartMic ok: capture thread started (channels=" + std::to_string(mic_->channels) +
+         " rate=" + std::to_string(mic_->sample_rate) + ")");
   return true;
+}
+
+void DesktopNative::MicCaptureLoop(MicState* state) {
+  if (state == nullptr || state->event == nullptr) return;
+  MicLog("capture thread started");
+  while (!state->closing.load()) {
+    const DWORD wait = ::WaitForSingleObject(state->event, 100);
+    if (wait == WAIT_FAILED) {
+      MicLog("WaitForSingleObject(WAIT_FAILED) err=" + std::to_string(::GetLastError()));
+      break;
+    }
+    if (wait != WAIT_OBJECT_0) continue;  // timeout → re-check closing
+    if (state->closing.load()) break;
+    HWAVEIN handle = state->wavein;
+    if (handle == nullptr) break;
+    for (int i = 0; i < MicState::kBufferCount; ++i) {
+      WAVEHDR& hdr = state->headers[i];
+      if ((hdr.dwFlags & WHDR_DONE) == 0) continue;
+      const DWORD recorded = hdr.dwBytesRecorded;
+      if (recorded >= 2 && hdr.lpData != nullptr) {
+        const int channels = state->channels > 0 ? state->channels : 1;
+        const size_t total_samples = static_cast<size_t>(recorded / 2);
+        const size_t frames = total_samples / static_cast<size_t>(channels);
+        state->mono_scratch.clear();
+        ConvertPcm16ToMono16(reinterpret_cast<const int16_t*>(hdr.lpData), frames, channels,
+                             state->sample_rate, &state->prev, &state->pos, &state->convert_init,
+                             &state->mono_scratch);
+        {
+          std::lock_guard<std::mutex> lock(state->mutex);
+          AppendInt16Bytes(state->mono_scratch, &state->pending);
+        }
+      }
+      hdr.dwBytesRecorded = 0;
+      hdr.dwFlags &= ~WHDR_DONE;
+      const MMRESULT mr = ::waveInAddBuffer(handle, &hdr, static_cast<UINT>(sizeof(WAVEHDR)));
+      if (mr != MMSYSERR_NOERROR) {
+        MicLog("waveInAddBuffer (capture thread) failed: " + MmresultName(mr));
+      }
+      if (!state->flush_posted.exchange(true)) {
+        ::PostMessageW(main_window_, kMsgMicData, 0, 0);
+      }
+    }
+  }
+  MicLog("capture thread exit");
 }
 
 void DesktopNative::StopMic() {
   if (mic_ == nullptr) return;
   mic_->closing.store(true);
+  if (mic_->event != nullptr) ::SetEvent(mic_->event);
+  // Join the capture thread BEFORE touching the waveIn handle or headers:
+  // no waveIn* call or header access can race with this thread afterwards.
+  if (mic_->thread.joinable()) {
+    mic_->thread.join();
+  }
   HWAVEIN handle = mic_->wavein;
   if (handle != nullptr) {
-    ::waveInStop(handle);
-    ::waveInReset(handle);
-  }
-  std::lock_guard<std::mutex> lock(mic_->mutex);
-  if (handle != nullptr) {
+    const MMRESULT stop_mr = ::waveInStop(handle);
+    if (stop_mr != MMSYSERR_NOERROR) {
+      MicLog("waveInStop: " + MmresultName(stop_mr));
+    }
+    const MMRESULT reset_mr = ::waveInReset(handle);
+    if (reset_mr != MMSYSERR_NOERROR) {
+      MicLog("waveInReset: " + MmresultName(reset_mr));
+    }
     for (int i = 0; i < MicState::kBufferCount; ++i) {
       if ((mic_->headers[i].dwFlags & WHDR_PREPARED) != 0) {
-        ::waveInUnprepareHeader(handle, &mic_->headers[i], static_cast<UINT>(sizeof(WAVEHDR)));
+        const MMRESULT unprep =
+            ::waveInUnprepareHeader(handle, &mic_->headers[i], static_cast<UINT>(sizeof(WAVEHDR)));
+        if (unprep != MMSYSERR_NOERROR) {
+          MicLog("waveInUnprepareHeader[" + std::to_string(i) + "]: " + MmresultName(unprep));
+        }
       }
       mic_->headers[i].dwFlags = 0;
+      mic_->headers[i].dwBytesRecorded = 0;
     }
     mic_->wavein = nullptr;
-    ::waveInClose(handle);
+    const MMRESULT close_mr = ::waveInClose(handle);
+    if (close_mr != MMSYSERR_NOERROR) {
+      MicLog("waveInClose: " + MmresultName(close_mr));
+    }
   }
-  mic_->pending.clear();
+  if (mic_->event != nullptr) {
+    ::CloseHandle(mic_->event);
+    mic_->event = nullptr;
+  }
+  {
+    std::lock_guard<std::mutex> lock(mic_->mutex);
+    mic_->pending.clear();
+  }
   mic_->flush_posted.store(false);
-}
-
-void DesktopNative::OnMicData(MicState* state, void* header_ptr) {
-  if (state == nullptr || header_ptr == nullptr) return;
-  auto* header = static_cast<WAVEHDR*>(header_ptr);
-  std::lock_guard<std::mutex> lock(state->mutex);
-  if (state->closing.load() || state->wavein == nullptr) return;
-  const DWORD recorded = header->dwBytesRecorded;
-  if (recorded >= 2 && header->lpData != nullptr) {
-    const int channels = state->channels > 0 ? state->channels : 1;
-    const size_t total_samples = static_cast<size_t>(recorded / 2);
-    const size_t frames = total_samples / static_cast<size_t>(channels);
-    state->mono_scratch.clear();
-    ConvertPcm16ToMono16(reinterpret_cast<const int16_t*>(header->lpData), frames, channels,
-                         state->sample_rate, &state->prev, &state->pos, &state->convert_init,
-                         &state->mono_scratch);
-    AppendInt16Bytes(state->mono_scratch, &state->pending);
-  }
-  ::waveInAddBuffer(state->wavein, header, static_cast<UINT>(sizeof(WAVEHDR)));
-  if (!state->flush_posted.exchange(true)) {
-    ::PostMessageW(main_window_, kMsgMicData, 0, 0);
-  }
 }
 
 void DesktopNative::FlushMicPending() {
@@ -1804,6 +1955,18 @@ void DesktopNative::FlushMicPending() {
   if (!data.empty()) {
     mic_sink_->Success(flutter::EncodableValue(data));
   }
+}
+
+flutter::EncodableMap DesktopNative::MicDiagnostics() {
+  flutter::EncodableMap map;
+  const UINT count = ::waveInGetNumDevs();
+  map[Ev("deviceCount")] = flutter::EncodableValue(static_cast<int32_t>(count));
+  map[Ev("error")] = flutter::EncodableValue(mic_last_error_);
+  map[Ev("mmresult")] = flutter::EncodableValue(static_cast<int32_t>(mic_last_mmresult_));
+  map[Ev("mmresultName")] =
+      flutter::EncodableValue(MmresultName(static_cast<MMRESULT>(mic_last_mmresult_)));
+  map[Ev("hasHandle")] = flutter::EncodableValue(mic_ != nullptr && mic_->wavein != nullptr);
+  return map;
 }
 
 // ---- v2.1.0: Windows startup (HKCU Run) ------------------------------------

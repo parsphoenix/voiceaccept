@@ -65,7 +65,7 @@ void main() {
       expect(await db.resolvedPath(), path);
       final raw = await db.database;
       expect(await raw.getVersion(), AppDatabase.schemaVersion);
-      expect(AppDatabase.schemaVersion, 5);
+      expect(AppDatabase.schemaVersion, 6);
 
       // Tables & v2/v4/v5 indexes exist.
       final objects = await raw.rawQuery("SELECT name, type FROM sqlite_master WHERE type IN ('table','index')");
@@ -230,10 +230,10 @@ void main() {
       });
       await v1.close();
 
-      // AppDatabase opens the legacy file and runs v1→v2→v3→v4→v5.
+      // AppDatabase opens the legacy file and runs v1→v2→v3→v4→v5→v6.
       final db = AppDatabase(overridePath: path);
       final upgraded = await db.database;
-      expect(await upgraded.getVersion(), 5);
+      expect(await upgraded.getVersion(), 6);
 
       final columns = (await upgraded.rawQuery('PRAGMA table_info(transcriptions)'))
           .map((r) => r['name'].toString())

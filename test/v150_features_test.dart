@@ -341,7 +341,7 @@ void main() {
   // ---------------------------------------------------------------------------
   group('History v4 — title, pin and search', () {
     test('schema v4 ships title/pinned/timed-segments columns and index', () {
-      expect(AppDatabase.schemaVersion, 5);
+      expect(AppDatabase.schemaVersion, 6);
       final sql = AppDatabase.v4AlterStatements.join('\n');
       expect(sql, contains('ADD COLUMN title TEXT'));
       expect(sql, contains('ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0'));

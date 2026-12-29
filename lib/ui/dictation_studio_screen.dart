@@ -10,6 +10,7 @@ import '../cloud/translation_gate.dart';
 import '../core/draft_store.dart';
 import '../core/formatting.dart';
 import '../core/theme.dart';
+import '../inference/lombalo_bilingual.dart';
 import '../inference/model_advisor.dart';
 import '../post_processing/auto_paragraph.dart';
 import '../post_processing/edit_learner.dart';
@@ -719,6 +720,59 @@ class _DictationStudioScreenState extends ConsumerState<DictationStudioScreen> w
     );
   }
 
+  Future<void> _toggleLombaloBilingual(AppSettings settings) async {
+    if (ref.read(dictationProvider).isListening) {
+      showAppSnack(context, 'ابتدا ضبط فعلی را تمام کنید', error: true);
+      return;
+    }
+    final notifier = ref.read(settingsProvider.notifier);
+    if (settings.lombaloBilingualEnabled) {
+      final prevId = settings.lombaloPrevModelId;
+      await notifier.update(LombaloBilingual.disable);
+      try {
+        await ref.read(modelRepositoryProvider).setSelected(prevId);
+      } catch (_) {}
+      await ref.read(modelsProvider.notifier).load();
+      if (mounted) {
+        showAppSnack(context, 'حالت لومبالو خاموش شد؛ مدل، حالت زبان و beam قبلی بازگردانی شد');
+      }
+      return;
+    }
+    final lombalo = LombaloBilingual.findInstalledModel(ref.read(modelsProvider));
+    if (lombalo == null) {
+      if (!mounted) return;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('مدل لومبالو هنوز نصب نیست'),
+          content: const Text(
+            'حالت دوزبانهٔ Lombalo به مدل «لومبالو — فارسی دقیق» (en-fa.tzf، حدود ۳۴٫۶ مگابایت، مخزن lombalo/persian-lombalo) نیاز دارد. '
+            'از تب «مدل‌ها» ← بخش TinyASR می‌توانید آن را دانلود کنید.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('بستن')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('رفتن به مدل‌ها')),
+          ],
+        ),
+      );
+      if (go == true && mounted) {
+        ref.read(shellTabProvider.notifier).set(1);
+      }
+      return;
+    }
+    await notifier.update((s) => LombaloBilingual.enable(s, modelId: lombalo.id));
+    try {
+      await ref.read(modelRepositoryProvider).setSelected(lombalo.id);
+      await ref.read(modelsProvider.notifier).load();
+    } catch (_) {}
+    if (mounted) {
+      showAppSnack(
+        context,
+        'حالت لومبالو دوزبانه روشن شد: ${lombalo.displayName} · زبان fa · beam 4 · context 5.0',
+      );
+    }
+  }
+
   Future<void> _pickAudioFile() async {
     if (ref.read(dictationProvider).batchRunning || ref.read(dictationProvider).isListening) return;
     final file = await pickFileForImport(context, ref, kind: 'audio');
@@ -1089,7 +1143,6 @@ class _DictationStudioScreenState extends ConsumerState<DictationStudioScreen> w
           },
         ),
       ),
-      bottomNavigationBar: _buildActionBar(state, mode, selected, scheme, controller),
     );
   }
 
@@ -1156,8 +1209,25 @@ class _DictationStudioScreenState extends ConsumerState<DictationStudioScreen> w
                 },
               ),
               if (selected != null && selected.quantization != null) _HeroPill(label: selected.quantization!),
+              // v2.1.1: one-tap Lombalo bilingual mode (Persian + English terms).
+              _HeroPill(
+                key: const ValueKey('lombalo-bilingual-chip'),
+                icon: settings.lombaloBilingualEnabled ? 'check' : 'sparkles',
+                label: settings.lombaloBilingualEnabled ? 'لومبالو دوزبانه ✓' : 'لومبالو دوزبانه',
+                tooltip: 'حالت دوزبانهٔ Lombalo: مدل en-fa.tzf · زبان fa · beam 4 · context 5.0',
+                onTap: () => _toggleLombaloBilingual(settings),
+              ),
             ],
           ),
+          if (settings.lombaloBilingualEnabled)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'لومبالو دوزبانه فعال: en-fa.tzf · fa · beam 4 · context 5.0 — برای بازگشت به مدل و تنظیمات قبلی، همین چیپ را خاموش کنید.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 10.5, height: 1.5),
+              ),
+            ),
           if (mode == StudioMode.live || mode == StudioMode.streaming) ...[
             const SizedBox(height: 8),
             AnimatedSwitcher(
@@ -1672,99 +1742,6 @@ class _DictationStudioScreenState extends ConsumerState<DictationStudioScreen> w
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Bottom action bar (above the floating dock)
-  // ---------------------------------------------------------------------------
-
-  Widget _buildActionBar(
-    DictationState state,
-    StudioMode mode,
-    InstalledModel? selected,
-    ColorScheme scheme,
-    DictationController controller,
-  ) {
-    final theme = Theme.of(context);
-    final listening = state.isListening;
-    final busy = state.isBusy;
-    final canStart = !listening && !busy && !state.batchRunning;
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.8))),
-      ),
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(BentoSpace.page, 7, BentoSpace.page, 7),
-          child: Row(
-            children: [
-              if (mode == StudioMode.file)
-                Expanded(
-                  child: GradientPillButton(
-                    label: state.batchRunning ? 'در حال رونویسی…' : 'انتخاب فایل صوتی',
-                    icon: 'file_audio',
-                    loading: state.batchRunning,
-                    height: 42,
-                    onPressed: state.batchRunning || listening ? null : _pickAudioFile,
-                  ),
-                )
-              else if (listening) ...[
-                TonalPillButton(
-                  label: state.paused ? 'ادامه' : 'مکث',
-                  icon: state.paused ? 'play' : 'pause',
-                  onPressed: () => state.paused ? controller.resume() : controller.pause(),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: GradientPillButton(
-                    label: mode == StudioMode.streaming ? 'توقف استریم و تثبیت متن' : 'توقف و رونویسی نهایی',
-                    icon: 'stop',
-                    height: 42,
-                    gradient: [scheme.error, AppAccent.peach],
-                    onPressed: () => controller.stop(),
-                  ),
-                ),
-              ] else
-                Expanded(
-                  child: GradientPillButton(
-                    label: mode == StudioMode.streaming ? 'شروع استریم' : 'شروع ضبط',
-                    icon: mode == StudioMode.streaming ? 'stream' : 'mic',
-                    height: 42,
-                    loading: state.status == DictationStatus.loadingModel,
-                    onPressed: canStart
-                        ? () => mode == StudioMode.streaming ? controller.startStreaming() : controller.start()
-                        : null,
-                  ),
-                ),
-              const SizedBox(width: 10),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    selected?.displayName ?? 'بدون مدل',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10.2, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    mode == StudioMode.file
-                        ? (state.batchRunning ? Fmt.percent(state.fileProgress) : Fmt.clock(0))
-                        : Fmt.clock(state.elapsedMs),
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: scheme.primary),
-                    textDirection: TextDirection.ltr,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   static bool _hasLatinOnly(String text) {
     final t = text.replaceAll(RegExp(r'\s+'), '');
     if (t.isEmpty) return false;
@@ -1803,7 +1780,7 @@ class _HeroPill extends StatelessWidget {
   final String? tooltip;
   final VoidCallback? onTap;
 
-  const _HeroPill({required this.label, this.icon, this.tooltip, this.onTap});
+  const _HeroPill({super.key, required this.label, this.icon, this.tooltip, this.onTap});
 
   @override
   Widget build(BuildContext context) {

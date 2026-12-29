@@ -1,7 +1,7 @@
-; VoiceAccept — Inno Setup installer definition (v2.1.0)
+; VoiceAccept — Inno Setup installer definition (v2.1.1)
 ;
 ; Builds the small per-user Windows installer (no ffmpeg/ffplay/ffprobe):
-;   iscc /DAppVersion=2.1.0 /DAppTag=v2.1.0 ^
+;   iscc /DAppVersion=2.1.1 /DAppTag=v2.1.1 ^
 ;        /DSourceDir="..\..\build\windows\x64\runner\Release" ^
 ;        /DOutputDir="..\.." windows\installer\voiceaccept.iss
 ;
@@ -14,7 +14,7 @@
 ;   question never touches the user's %APPDATA%\VoiceAccept data unless chosen.
 
 #ifndef AppVersion
-  #define AppVersion "2.1.0"
+  #define AppVersion "2.1.1"
 #endif
 #ifndef AppTag
   #define AppTag "v" + AppVersion

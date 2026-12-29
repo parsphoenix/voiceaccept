@@ -79,6 +79,15 @@ class TinyAsrBridge(private val context: Context) : MethodChannel.MethodCallHand
                 val language = call.argument<String>("language") ?: "auto"
                 val beams = call.argument<Int>("beamSize") ?: 1
                 val live = call.argument<Boolean>("live") ?: false
+                // v2.1.1: optional context biasing (Lombalo bilingual mode / dictionary terms)
+                val context = call.argument<String>("context") ?: ""
+                val rawContextScore = (call.argument<Number>("contextScore")?.toDouble() ?: 0.0)
+                val contextScore = when {
+                    rawContextScore.isNaN() || rawContextScore <= 0.0 -> 0.0f
+                    rawContextScore > 7.0 -> 7.0f
+                    else -> rawContextScore.toFloat()
+                }
+                val useContext = context.isNotBlank() && contextScore > 0.0f
                 if (handle == 0L || samples == null || samples.isEmpty()) {
                     result.success(mapOf("text" to "", "language" to "", "segments" to emptyList<Map<String, Any>>()))
                     return
@@ -87,13 +96,25 @@ class TinyAsrBridge(private val context: Context) : MethodChannel.MethodCallHand
                     try {
                         var raw = if (live) {
                             try {
-                                TinyAsrNative.nativeTranscribeLiveJson(handle, samples, language, beams)
+                                if (useContext) {
+                                    TinyAsrNative.nativeTranscribeLiveJsonCtx(
+                                        handle, samples, language, beams, context, contextScore
+                                    )
+                                } else {
+                                    TinyAsrNative.nativeTranscribeLiveJson(handle, samples, language, beams)
+                                }
                             } catch (_: Throwable) {
                                 ""
                             }
                         } else ""
                         if (raw.isEmpty() || (parseResult(raw)["text"] as? String ?: "").isEmpty()) {
-                            raw = TinyAsrNative.nativeTranscribeJson(handle, samples, language, beams)
+                            raw = if (useContext) {
+                                TinyAsrNative.nativeTranscribeJsonCtx(
+                                    handle, samples, language, beams, context, contextScore
+                                )
+                            } else {
+                                TinyAsrNative.nativeTranscribeJson(handle, samples, language, beams)
+                            }
                         }
                         val map = parseResult(raw)
                         val err = map["error"] as? String ?: ""

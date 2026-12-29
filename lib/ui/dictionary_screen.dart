@@ -1,10 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
+import '../core/formatting.dart';
 import '../editor/export_saver.dart';
+import '../post_processing/custom_dictionary.dart';
 import '../post_processing/glossary_packs.dart';
 import '../post_processing/language_mode.dart';
 import '../post_processing/voice_commands.dart';
@@ -30,6 +34,7 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
   bool _initialized = false;
   bool _testingLlm = false;
   bool _dictionaryBusy = false;
+  bool _manualExpanded = false;
 
   @override
   void dispose() {
@@ -256,35 +261,62 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
     if (file == null || !mounted) return;
     setState(() => _dictionaryBusy = true);
     try {
-      final raw = await File(file.path).readAsString();
-      var added = 0;
-      for (final line in raw.split('\n')) {
-        final t = line.trim();
-        if (t.isEmpty || t.startsWith('#')) continue;
-        final parts = t.split('=>');
-        if (parts.length < 2) continue;
-        final spoken = parts[0].trim();
-        final tail = parts[1].split('|').map((e) => e.trim()).toList();
-        final replacement = tail.isNotEmpty ? tail[0] : '';
-        if (spoken.isEmpty || replacement.isEmpty) continue;
-        final kind = tail.length > 1 && tail[1] == 'phrase' ? 'phrase' : 'phonetic';
-        await ref.read(dictionaryProvider.notifier).upsert(DictionaryEntry(
-              spoken: spoken,
-              replacement: replacement,
-              kind: kind,
-              enabled: true,
-              isCustom: true,
-            ));
-        added++;
+      final bytes = await File(file.path).readAsBytes();
+      final raw = utf8.decode(bytes, allowMalformed: true);
+      final name = file.name.trim().isNotEmpty ? file.name.trim() : p.basename(file.path);
+      final parsed = DictionaryFileParser.parse(raw, fileName: name);
+      if (parsed.rules.isEmpty) {
+        if (mounted) {
+          showAppSnack(
+              context,
+              'قاعده‌ای در فایل پیدا نشد (قالب پشتیبانی‌شده: هر خط spoken => replacement در .txt)',
+              error: true);
+        }
+        return;
       }
-      if (mounted) {
-        showAppSnack(context, added == 0 ? 'واژه‌ای در فایل پیدا نشد (قالب: spoken => replacement)' : '$added واژه اضافه شد');
-      }
+      final source = await ref.read(dictionarySourcesProvider.notifier).importRules(
+            name: name,
+            path: file.path,
+            byteSize: bytes.length,
+            rules: parsed.rules,
+          );
+      if (!mounted) return;
+      final skippedNote = parsed.noopSkipped > 0
+          ? ' (${parsed.noopSkipped} قاعدهٔ بی‌اثر مثل «x => x» ذخیره نشد)'
+          : '';
+      showAppSnack(
+        context,
+        'فایل «${source.name}» با ${source.entryCount} قاعده پشت پرده ذخیره و روشن شد$skippedNote',
+      );
     } catch (e) {
       if (mounted) showAppSnack(context, 'خواندن فایل ناموفق بود: $e', error: true);
     } finally {
       if (mounted) setState(() => _dictionaryBusy = false);
     }
+  }
+
+  Future<void> _deleteSource(DictionarySource source) async {
+    final id = source.id;
+    if (id == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('حذف فایل «${source.name}»؟'),
+        content: Text(
+            'همهٔ ${source.entryCount} قاعدهٔ این فایل از حافظه پاک می‌شود. قواعد دستی و پک‌ها دست‌نخورده می‌مانند.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+            child: const Text('حذف فایل'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(dictionarySourcesProvider.notifier).remove(id);
+    if (mounted) showAppSnack(context, 'فایل «${source.name}» حذف شد');
   }
 
   Future<void> _testLlm() async {
@@ -313,6 +345,7 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
     final settings = ref.watch(settingsProvider);
     _initFromSettings(settings);
     final entries = ref.watch(dictionaryProvider);
+    final sources = ref.watch(dictionarySourcesProvider);
     final pipeline = ref.watch(postPipelineProvider);
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
@@ -325,6 +358,9 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
         : customEntries
             .where((e) => e.spoken.contains(q) || e.replacement.toLowerCase().contains(q.toLowerCase()))
             .toList();
+    final filteredSources = q.isEmpty
+        ? sources
+        : sources.where((s) => s.name.toLowerCase().contains(q.toLowerCase())).toList();
     final filteredPacks = q.isEmpty
         ? glossaryPacks
         : glossaryPacks
@@ -360,48 +396,52 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
           const SizedBox(height: 8),
           SectionCard(
             icon: 'dictionary',
-            title: 'واژه‌نامهٔ شخصی',
-            subtitle: 'مثلاً «گیت هاب» ← GitHub یا «ای پی آی» ← API. هر واژه را می‌توانید جدا فعال/غیرفعال کنید.',
-            trailing: GradientPillButton(
-              label: 'افزودن واژه',
-              icon: 'sparkles',
-              height: 32,
-              onPressed: () => _addDictionaryEntry(),
-            ),
+            title: 'فایل‌های واژه‌نامه',
+            subtitle: 'فایل .txt / .csv / .json را یک‌بار انتخاب کنید؛ قواعد پشت پرده در پایگاه‌داده ذخیره می‌شوند و کلید خاموش/روشن هر فایل بی‌درنگ روی متن اثر می‌گذارد.',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (filteredEntries.isEmpty)
+                if (sources.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      customEntries.isEmpty
-                          ? 'هنوز واژهٔ سفارشی اضافه نکرده‌اید.'
-                          : 'واژه‌ای با این جست‌وجو پیدا نشد.',
-                      style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+                      'هنوز فایل واژه‌نامه‌ای اضافه نشده است. فایل‌های بزرگ (چندین هزار خط) اینجا به‌صورت یک کارت جمع‌وجور نمایش داده می‌شوند، نه لیست کلمات.',
+                      style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12, height: 1.6),
                     ),
                   )
                 else
-                  for (final e in filteredEntries)
+                  for (final s in filteredSources)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
-                      child: _WordPairCard(entry: e),
+                      child: _DictionarySourceCard(
+                        source: s,
+                        onToggle: (v) => ref.read(dictionarySourcesProvider.notifier).toggle(s.id!, v),
+                        onDelete: () => _deleteSource(s),
+                      ),
                     ),
+                if (sources.isNotEmpty && filteredSources.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text('فایلی با این جست‌وجو پیدا نشد.',
+                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                  ),
                 const SizedBox(height: 4),
                 Row(
                   children: [
                     Expanded(
                       child: TonalPillButton(
-                        label: 'خروجی فایل',
+                        label: 'خروجی قواعد دستی',
                         icon: 'download',
                         expanded: true,
-                        onPressed: _dictionaryBusy || customEntries.isEmpty ? null : () => _exportDictionary(entries),
+                        onPressed: _dictionaryBusy || customEntries.isEmpty
+                            ? null
+                            : () => _exportDictionary(entries),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: TonalPillButton(
-                        label: 'دریافت از فایل',
+                        label: _dictionaryBusy ? 'در حال ذخیره…' : 'افزودن فایل واژه‌نامه',
                         icon: 'file_audio',
                         expanded: true,
                         onPressed: _dictionaryBusy ? null : _importDictionary,
@@ -409,6 +449,49 @@ class _DictionaryScreenState extends ConsumerState<DictionaryScreen> {
                     ),
                   ],
                 ),
+              ],
+            ),
+          ),
+          SectionCard(
+            icon: 'sparkles',
+            title: 'قواعد دستی',
+            subtitle: customEntries.isEmpty
+                ? 'هنوز قاعدهٔ تکی اضافه نکرده‌اید. این بخش برای چند واژهٔ انگشت‌شمار است؛ برای فایل‌های بزرگ از «فایل‌های واژه‌نامه» بالا استفاده کنید.'
+                : '${customEntries.length} قاعدهٔ تکی دستی — پیش‌فرض جمع‌شده تا صفحه شلوغ نشود.',
+            trailing: TonalPillButton(
+              label: 'افزودن واژه',
+              icon: 'sparkles',
+              onPressed: () => _addDictionaryEntry(),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (customEntries.isNotEmpty)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TonalPillButton(
+                      label: _manualExpanded || q.isNotEmpty
+                          ? 'بستن فهرست دستی'
+                          : 'نمایش ${customEntries.length} قاعدهٔ دستی',
+                      icon: _manualExpanded ? 'reset' : 'dictionary',
+                      onPressed: () => setState(() => _manualExpanded = !_manualExpanded),
+                    ),
+                  ),
+                if (_manualExpanded || q.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  if (filteredEntries.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text('قاعده‌ای با این جست‌وجو پیدا نشد.',
+                          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                    )
+                  else
+                    for (final e in filteredEntries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: _WordPairCard(entry: e),
+                      ),
+                ],
               ],
             ),
           ),
@@ -827,5 +910,77 @@ class _WordPairCard extends ConsumerWidget {
     }
     spokenCtrl.dispose();
     replacementCtrl.dispose();
+  }
+}
+
+/// v2.1.1: compact card for one imported dictionary file. Shows the file name,
+/// rule count and size, an instant on/off switch and a delete button — never
+/// the tens of thousands of words inside the file.
+class _DictionarySourceCard extends StatelessWidget {
+  final DictionarySource source;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onDelete;
+
+  const _DictionarySourceCard({
+    required this.source,
+    required this.onToggle,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return BentoCard(
+      shadow: false,
+      radius: 14,
+      color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+      borderColor: scheme.outlineVariant.withValues(alpha: 0.7),
+      padding: const EdgeInsets.fromLTRB(10, 7, 4, 7),
+      child: Row(
+        children: [
+          Icon(
+            source.enabled ? Icons.description_rounded : Icons.description_outlined,
+            size: 19,
+            color: source.enabled ? scheme.primary : scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  source.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${Fmt.persianDigits(source.entryCount.toString())} قاعده · ${Fmt.bytes(source.byteSize)}'
+                  '${source.enabled ? '' : ' · خاموش (اعمال نمی‌شود)'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: source.enabled ? scheme.onSurfaceVariant : scheme.error,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: source.enabled,
+            onChanged: onToggle,
+          ),
+          IconButton(
+            tooltip: 'حذف فایل',
+            icon: const Icon(Icons.delete_outline_rounded, size: 18),
+            color: scheme.error,
+            onPressed: onDelete,
+          ),
+        ],
+      ),
+    );
   }
 }

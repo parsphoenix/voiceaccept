@@ -118,10 +118,10 @@ void main() {
 
       expect(find.byKey(const ValueKey('dictionary-search-field')), findsOneWidget);
       expect(find.text('جست‌وجو در واژگان و اصطلاحات…'), findsOneWidget);
-      expect(find.text('واژه‌نامهٔ شخصی'), findsOneWidget);
+      expect(find.text('فایل‌های واژه‌نامه'), findsOneWidget);
       expect(find.text('افزودن واژه'), findsOneWidget);
-      expect(find.text('خروجی فایل'), findsOneWidget);
-      expect(find.text('دریافت از فایل'), findsOneWidget);
+      expect(find.text('خروجی قواعد دستی'), findsOneWidget);
+      expect(find.text('افزودن فایل واژه‌نامه'), findsOneWidget);
     });
 
     testWidgets('Settings shows visual theme previews and switches to dark mode', (tester) async {

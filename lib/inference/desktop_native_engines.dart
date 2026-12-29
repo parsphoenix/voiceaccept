@@ -336,6 +336,28 @@ typedef _TranscribeShortDart = Pointer<Utf8> Function(
   Pointer<Utf8>,
   int,
 );
+
+/// v2.1.1: `va_tinyasr_transcribe_ctx_json(handle, samples, n, language,
+/// beam_size, context, score)` — same as above plus a context-biasing phrase
+/// string and a hotword score (clamped to `<= 7.0`).
+typedef _TranscribeCtxNative = Pointer<Utf8> Function(
+  Pointer<Void>,
+  Pointer<Float>,
+  Int32,
+  Pointer<Utf8>,
+  Int32,
+  Pointer<Utf8>,
+  Float,
+);
+typedef _TranscribeCtxDart = Pointer<Utf8> Function(
+  Pointer<Void>,
+  Pointer<Float>,
+  int,
+  Pointer<Utf8>,
+  int,
+  Pointer<Utf8>,
+  double,
+);
 typedef _StringFnNative = Pointer<Utf8> Function();
 typedef _StringFnDart = Pointer<Utf8> Function();
 typedef _HandleStringFnNative = Pointer<Utf8> Function(Pointer<Void>);
@@ -523,6 +545,7 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
   _FreeDart? _free;
   _HandleStringFnDart? _languagesFn;
   _TranscribeShortDart? _transcribeJson;
+  _TranscribeCtxDart? _transcribeCtxJson;
   _StringFnDart? _lastError;
   String Function()? _version;
 
@@ -589,6 +612,12 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
         _languagesFn = lib.lookupFunction<_HandleStringFnNative, _HandleStringFnDart>('va_tinyasr_languages_json');
         _transcribeJson =
             lib.lookupFunction<_TranscribeShortNative, _TranscribeShortDart>('va_tinyasr_transcribe_json');
+        try {
+          _transcribeCtxJson = lib.lookupFunction<_TranscribeCtxNative, _TranscribeCtxDart>(
+              'va_tinyasr_transcribe_ctx_json');
+        } catch (_) {
+          _transcribeCtxJson = null;
+        }
         _lastError = lib.lookupFunction<_StringFnNative, _StringFnDart>('va_tinyasr_last_error');
         try {
           final v = lib.lookupFunction<Int32 Function(), int Function()>('va_tinyasr_version');
@@ -651,8 +680,23 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
       for (var i = 0; i < n; i++) {
         buf[i] = samples[i];
       }
-      final beams = config.live ? 1 : (config.beamSize <= 0 ? 1 : config.beamSize > 16 ? 16 : config.beamSize);
-      final outPtr = _transcribeJson!(_handle, buf, n, langPtr, beams);
+      final beams = config.beamSize <= 0 ? 1 : (config.beamSize > 16 ? 16 : config.beamSize);
+      final ctx = (config.contextPhrases ?? '').trim();
+      final ctxScore = EngineConfig.clampContextScore(config.contextScore);
+      final useCtx = ctx.isNotEmpty && ctxScore > 0 && _transcribeCtxJson != null;
+      Pointer<Utf8>? ctxPtr;
+      if (useCtx) {
+        final clipped = ctx.length > 4000 ? ctx.substring(0, 4000) : ctx;
+        ctxPtr = clipped.toNativeUtf8();
+      }
+      final Pointer<Utf8> outPtr;
+      try {
+        outPtr = useCtx
+            ? _transcribeCtxJson!(_handle, buf, n, langPtr, beams, ctxPtr!, ctxScore)
+            : _transcribeJson!(_handle, buf, n, langPtr, beams);
+      } finally {
+        if (ctxPtr != null) malloc.free(ctxPtr);
+      }
       stopwatch.stop();
       final json = outPtr == nullptr ? '{}' : outPtr.toDartString();
       final parsed = DesktopEngineJson.parseTinyAsr(json, fallbackLanguage: resolved);

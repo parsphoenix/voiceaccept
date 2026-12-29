@@ -370,7 +370,7 @@ void main() {
   // ---------------------------------------------------------------------------
   group('v1.6.0 bookmarks + colored folders (schema v5)', () {
     test('schema v5 ships bookmarks/folder_id columns, folders table and 3 seeds', () {
-      expect(AppDatabase.schemaVersion, 5);
+      expect(AppDatabase.schemaVersion, 6);
       final sql = AppDatabase.v5Statements.join('\n');
       expect(sql, contains('ADD COLUMN bookmarks_json TEXT'));
       expect(sql, contains('ADD COLUMN folder_id TEXT'));

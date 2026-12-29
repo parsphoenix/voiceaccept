@@ -4,8 +4,46 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../system_integration/desktop_integration.dart';
+import '../system_integration/startup_log.dart';
 import 'audio_capture.dart';
 import 'desktop_mic_recorder.dart';
+
+/// v2.1.1: turns the native runner's `micDiagnostics` map into a precise
+/// Persian message (no misleading ffmpeg error when the native bridge exists).
+class WindowsMicErrorText {
+  WindowsMicErrorText._();
+
+  static bool _noDevice(Map<String, Object?> d) {
+    final count = (d['deviceCount'] as num?)?.toInt();
+    return d['error'] == 'no_input_device' || count == 0;
+  }
+
+  static String describe(Map<String, Object?> d) {
+    final error = (d['error'] ?? '').toString();
+    final mm = (d['mmresult'] as num?)?.toInt() ?? 0;
+    final mmName = (d['mmresultName'] ?? 'MMRESULT($mm)').toString();
+    if (_noDevice(d)) {
+      return 'هیچ میکروفن یا دستگاه ورودی صدایی در ویندوز پیدا نشد؛ یک میکروفن وصل کنید و '
+          'در تنظیمات ویندوز (Settings ← Privacy ← Microphone) دسترسی میکروفون را برای برنامه‌ها روشن کنید.';
+    }
+    if (error == 'wavein_open_failed' && mm == 4) {
+      return 'میکروفن در اختیار برنامهٔ دیگری است یا دسترسی میکروفون توسط ویندوز بسته شده است '
+          '(MMSYSERR_ALLOCATED · 4). برنامه‌های ضبط دیگر را ببندید و دسترسی میکروفون را بررسی کنید.';
+    }
+    if (error == 'wavein_open_failed') {
+      return 'باز کردن میکروفن ویندوز ناموفق بود ($mmName). در تنظیمات ویندوز (Privacy ← Microphone) '
+          'دسترسی برنامه‌ها را روشن کنید یا از تنظیمات ← دسکتاپ میکروفن دیگری انتخاب کنید.';
+    }
+    if (error == 'wavein_prepare_failed' || error == 'wavein_add_buffer_failed' || error == 'wavein_start_failed') {
+      return 'راه‌اندازی جریان ضبط میکروفن ویندوز ناموفق بود ($error · $mmName). '
+          'میکروفن را قطع و دوباره وصل کنید یا برنامه را دوباره باز کنید.';
+    }
+    if (error.isNotEmpty) {
+      return 'راه‌اندازی میکروفن بومی ویندوز ناموفق بود ($error · $mmName).';
+    }
+    return 'باز کردن میکروفن بومی ویندوز ناموفق بود';
+  }
+}
 
 /// v2.1.0: native Windows microphone capture through the runner's Win32
 /// `waveIn*` bridge (`windows/runner/desktop_native.cpp`).
@@ -30,6 +68,7 @@ class WindowsNativeMicRecorder {
   final Stream<List<int>> Function()? bytesStreamFactory;
   final Future<bool> Function({required String deviceId, required int sampleRate})? startNative;
   final Future<void> Function()? stopNative;
+  final Future<Map<String, Object?>> Function()? diagnosticsNative;
 
   final StreamController<AudioCapturePacket> _packets =
       StreamController<AudioCapturePacket>.broadcast();
@@ -44,6 +83,7 @@ class WindowsNativeMicRecorder {
     this.bytesStreamFactory,
     this.startNative,
     this.stopNative,
+    this.diagnosticsNative,
   })  : deviceId = (deviceId == null || deviceId.trim().isEmpty) ? 'winmic:default' : deviceId.trim();
 
   Stream<AudioCapturePacket> get packets => _packets.stream;
@@ -92,7 +132,13 @@ class WindowsNativeMicRecorder {
       final starter = startNative ?? _defaultStart;
       final ok = await starter(deviceId: deviceId, sampleRate: sampleRate);
       if (!ok) {
-        throw AudioCaptureException('باز کردن میکروفن بومی ویندوز ناموفق بود');
+        Map<String, Object?> diag = const {};
+        try {
+          final reader = diagnosticsNative ?? DesktopNativeBridge.micDiagnostics;
+          diag = await reader();
+        } catch (_) {}
+        StartupLog.log('mic: native micStart failed device=$deviceId diag=$diag');
+        throw AudioCaptureException(WindowsMicErrorText.describe(diag));
       }
     } on AudioCaptureException {
       await _cleanupFailedStart();
@@ -103,10 +149,13 @@ class WindowsNativeMicRecorder {
     } on PlatformException catch (e) {
       await _cleanupFailedStart();
       final detail = (e.message ?? '').trim();
+      StartupLog.log('mic: native micStart PlatformException code=${e.code} detail=$detail');
       throw AudioCaptureException(
           'ضبط میکروفن بومی ویندوز ناموفق بود${detail.isEmpty ? '' : ': $detail'}');
     } catch (e) {
       await _cleanupFailedStart();
+      if (e is AudioCaptureException) rethrow;
+      StartupLog.log('mic: native micStart error: $e');
       throw AudioCaptureException('ضبط میکروفن بومی ویندوز ناموفق بود: $e');
     }
   }

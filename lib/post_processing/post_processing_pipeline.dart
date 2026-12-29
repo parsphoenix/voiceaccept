@@ -62,7 +62,7 @@ class PostProcessingConfig {
       languageMode: LanguageModeX.fromKey(settings.languageMode),
       enabledPacks: settings.enabledPacks,
       dictionaryRules: dictionary
-          .where((d) => d.enabled && d.isCustom && d.spoken.trim().isNotEmpty)
+          .where((d) => d.enabled && d.spoken.trim().isNotEmpty && (d.isCustom || d.sourceId != null))
           .map((d) => DictionaryRule(
                 spoken: d.spoken,
                 replacement: d.replacement,
@@ -90,15 +90,25 @@ class PostProcessingConfig {
   }
 
   /// English terms for the Whisper initial prompt: enabled pack terms plus
-  /// replacement targets from custom dictionary rules.
+  /// replacement targets from custom dictionary rules (capped at 60 terms so a
+  /// 66k-rule dictionary file never slows the prompt down).
   List<String> get promptTerms {
-    final terms = <String>[...activePackTerms(enabledPacks)];
+    final terms = <String>[];
+    final seen = <String>{};
+    for (final t in activePackTerms(enabledPacks)) {
+      if (terms.length >= 60) break;
+      final clean = t.trim();
+      if (clean.isEmpty) continue;
+      if (seen.add(clean.toLowerCase())) terms.add(clean);
+    }
+    if (terms.length >= 60) return terms;
     for (final r in dictionaryRules) {
+      if (terms.length >= 60) break;
       final rep = r.replacement.trim();
       if (rep.isEmpty) continue;
       // Only Latin-script replacements are useful as prompt vocabulary.
       if (RegExp(r'[A-Za-z]').hasMatch(rep) && !RegExp(r'[\u0600-\u06FF]').hasMatch(rep)) {
-        terms.add(rep);
+        if (seen.add(rep.toLowerCase())) terms.add(rep);
       }
     }
     return terms;
@@ -143,6 +153,13 @@ class PostProcessingConfig {
 class PostProcessingPipeline {
   final PostProcessingConfig config;
 
+  /// v2.1.1: compiled once per pipeline (settings/dictionary change) — applies
+  /// every dictionary rule + enabled glossary phonetic in a single fast pass.
+  late final CustomDictionaryMatcher _dictionaryMatcher = CustomDictionaryMatcher.compile([
+    ...config.dictionaryRules,
+    ...CustomDictionary.fromMap(activePackPhonetics(config.enabledPacks)),
+  ]);
+
   PostProcessingPipeline(this.config);
 
   String process(String raw) {
@@ -159,8 +176,7 @@ class PostProcessingPipeline {
       out = VoiceCommandProcessor.apply(out, customRules: config.voiceCommandRules);
     }
     if (config.customDictionaryEnabled) {
-      final packRules = CustomDictionary.fromMap(activePackPhonetics(config.enabledPacks));
-      out = CustomDictionary.apply(out, [...config.dictionaryRules, ...packRules]);
+      out = _dictionaryMatcher.apply(out);
     }
     if (config.normalizeArabicChars) {
       out = PersianNormalizer.normalizeChars(out);

@@ -992,7 +992,7 @@ card 1: USB [USB Audio Device], device 0: USB Audio [USB Audio]
 
     test('Windows runner metadata, manifest and icon follow the AV-mitigation rules', () {
       final rc = File('windows/runner/Runner.rc').readAsStringSync();
-      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,0,18'));
+      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,1,19'));
       expect(rc, contains('"CompanyName", "Pars Grand"'));
       expect(rc, contains('"FileDescription", "VoiceAccept Offline Voice Dictation"'));
       expect(rc, contains('"ProductName", "VoiceAccept"'));

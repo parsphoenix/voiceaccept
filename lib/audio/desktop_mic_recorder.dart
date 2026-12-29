@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import '../system_integration/desktop_support.dart';
 import '../system_integration/desktop_tools.dart';
+import '../system_integration/startup_log.dart';
 import 'audio_capture.dart';
 import 'windows_native_mic.dart';
 
@@ -162,7 +163,6 @@ class DesktopMicRecorder {
   /// v2.1.0: native Windows `waveIn` recorder (no ffmpeg needed).
   WindowsNativeMicRecorder? _native;
   StreamSubscription<AudioCapturePacket>? _nativeSub;
-  String? _nativeError;
 
   /// Monotonic run id: an exit callback from a previous (stopped) process
   /// must never mutate the state of a newer recording session.
@@ -302,6 +302,11 @@ class DesktopMicRecorder {
     }
     if (support.isWindows) {
       final ffmpeg = toolchain.ffmpegPath;
+      if (selected.startsWith('winmic:')) {
+        throw AudioCaptureException(
+          'پل میکروفن بومی ویندوز در این نسخه در دسترس نیست؛ میکروفن دیگری انتخاب کنید یا برنامه را دوباره باز کنید.',
+        );
+      }
       if (ffmpeg == null) {
         throw AudioCaptureException(
           'ضبط زندهٔ میکروفن روی ویندوز به ffmpeg نیاز دارد؛ آن را نصب کنید '
@@ -367,40 +372,43 @@ class DesktopMicRecorder {
       );
     }
 
-    // v2.1.0: on Windows live capture is native (Win32 waveIn) — no ffmpeg
-    // required. ffmpeg (dshow) stays as an optional fallback when the device
-    // id was explicitly `dshow:...` or when the native capture fails and an
-    // ffmpeg binary is installed.
+    // v2.1.0 / v2.1.1: on Windows live capture is native (Win32 waveIn) — no
+    // ffmpeg required. The default device (`winmic:default` / empty) and every
+    // `winmic:<index>` device use the native bridge exclusively: when it fails
+    // the real, specific error (no device / access denied / busy) is reported
+    // and logged to startup.log — never a misleading "ffmpeg is required"
+    // message. ffmpeg (dshow) is only used when the user explicitly selected a
+    // `dshow:...` device.
     if (support.isWindows && Platform.isWindows && processLauncher == null) {
       final selected = deviceId?.trim() ?? '';
       if (selected.isEmpty || selected.startsWith('winmic:')) {
+        final native = WindowsNativeMicRecorder(
+          sampleRate: sampleRate,
+          deviceId: selected.isEmpty ? 'winmic:default' : selected,
+        );
         try {
-          final native = WindowsNativeMicRecorder(
-            sampleRate: sampleRate,
-            deviceId: selected.isEmpty ? 'winmic:default' : selected,
-          );
           await native.start();
-          if (_disposed) {
-            await native.dispose();
-            return;
-          }
-          final nativeRunId = ++_runId;
-          _native = native;
-          _nativeError = null;
-          _running = true;
-          _packetizer = null;
-          _nativeSub = native.packets.listen(
-            _emitPacket,
-            onError: (Object error) {
-              if (nativeRunId == _runId && _running) _handleNativeFailure(nativeRunId, error);
-            },
-            cancelOnError: false,
-          );
-          return;
         } catch (e) {
-          _nativeError = e is AudioCaptureException ? e.message : '$e';
-          // Fall through to the optional ffmpeg (dshow) fallback below.
+          final message = e is AudioCaptureException ? e.message : '$e';
+          StartupLog.log('mic: Windows native capture failed: $message');
+          throw AudioCaptureException(message);
         }
+        if (_disposed) {
+          await native.dispose();
+          return;
+        }
+        final nativeRunId = ++_runId;
+        _native = native;
+        _running = true;
+        _packetizer = null;
+        _nativeSub = native.packets.listen(
+          _emitPacket,
+          onError: (Object error) {
+            if (nativeRunId == _runId && _running) _handleNativeFailure(nativeRunId, error);
+          },
+          cancelOnError: false,
+        );
+        return;
       }
     }
 
@@ -408,10 +416,6 @@ class DesktopMicRecorder {
     try {
       command = await resolveCommand(sampleRate: sampleRate);
     } on AudioCaptureException {
-      if (_nativeError != null && support.isWindows) {
-        throw AudioCaptureException(
-            '${_nativeError!}؛ و fallback اختیاری ffmpeg هم روی سیستم پیدا نشد.');
-      }
       rethrow;
     } catch (e) {
       throw AudioCaptureException('آماده‌سازی ضبط‌کنندهٔ میکروفن ناموفق بود: $e');

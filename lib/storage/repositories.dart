@@ -6,6 +6,7 @@ import 'backup.dart';
 import 'database.dart';
 import 'history_search.dart';
 import 'models.dart';
+import '../post_processing/custom_dictionary.dart' show DictionaryRule;
 
 class SettingsRepository {
   final AppDatabase _appDb;
@@ -277,14 +278,29 @@ class DictionaryRepository {
 
   DictionaryRepository(this._appDb);
 
+  /// Returns hand-added / learned / glossary rules (`is_custom = 1`) plus the
+  /// rules of every **enabled** imported dictionary file (v2.1.1). Rules of a
+  /// file that is switched off are not loaded into memory at all.
   Future<List<DictionaryEntry>> list({bool customOnly = false}) async {
     final db = await _appDb.database;
-    final rows = await db.query(
-      'dictionary',
-      where: customOnly ? 'is_custom = 1' : null,
-      orderBy: 'is_custom DESC, id DESC',
+    if (customOnly) {
+      final rows = await db.query('dictionary', where: 'is_custom = 1', orderBy: 'id DESC');
+      return rows.map(DictionaryEntry.fromRow).toList();
+    }
+    final rows = await db.rawQuery(
+      'SELECT d.* FROM dictionary d '
+      'LEFT JOIN dictionary_sources s ON d.source_id = s.id '
+      'WHERE d.is_custom = 1 OR (d.source_id IS NOT NULL AND s.enabled = 1) '
+      'ORDER BY d.is_custom DESC, d.id DESC',
     );
     return rows.map(DictionaryEntry.fromRow).toList();
+  }
+
+  /// Number of single (hand-added) rules, used by the compact «دستی» card.
+  Future<int> customCount() async {
+    final db = await _appDb.database;
+    final rows = await db.rawQuery('SELECT COUNT(*) AS c FROM dictionary WHERE is_custom = 1');
+    return ((rows.isEmpty ? null : rows.first['c']) as num?)?.toInt() ?? 0;
   }
 
   Future<int> upsert(DictionaryEntry entry) async {
@@ -304,6 +320,96 @@ class DictionaryRepository {
   Future<void> setEnabled(int id, bool enabled) async {
     final db = await _appDb.database;
     await db.update('dictionary', {'enabled': enabled ? 1 : 0}, where: 'id = ?', whereArgs: [id]);
+  }
+}
+
+/// v2.1.1: imported dictionary files (`dictionary_sources`).
+///
+/// Importing a file stores one source row and inserts every rule in a single
+/// SQLite batch transaction, so a 60k-rule `.txt` file lands in seconds
+/// without freezing the UI. Importing a file with the same name again replaces
+/// the previous copy instead of duplicating every rule.
+class DictionarySourceRepository {
+  final AppDatabase _appDb;
+
+  DictionarySourceRepository(this._appDb);
+
+  Future<List<DictionarySource>> list() async {
+    final db = await _appDb.database;
+    final rows = await db.query('dictionary_sources', orderBy: 'imported_at DESC, id DESC');
+    return rows.map(DictionarySource.fromRow).toList();
+  }
+
+  Future<DictionarySource> importRules({
+    required String name,
+    String? path,
+    required int byteSize,
+    required List<DictionaryRule> rules,
+  }) async {
+    final db = await _appDb.database;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    var sourceId = -1;
+    await db.transaction((txn) async {
+      final existing = await txn.query('dictionary_sources',
+          columns: ['id'], where: 'name = ?', whereArgs: [name]);
+      for (final row in existing) {
+        final oldId = row['id'] as int;
+        await txn.delete('dictionary', where: 'source_id = ?', whereArgs: [oldId]);
+        await txn.delete('dictionary_sources', where: 'id = ?', whereArgs: [oldId]);
+      }
+      sourceId = await txn.insert('dictionary_sources', {
+        'name': name,
+        'path': path,
+        'enabled': 1,
+        'entry_count': rules.length,
+        'byte_size': byteSize,
+        'imported_at': nowMs,
+      });
+      final batch = txn.batch();
+      for (final r in rules) {
+        batch.insert('dictionary', {
+          'spoken': r.spoken,
+          'replacement': r.replacement,
+          'kind': r.kind,
+          'enabled': 1,
+          'is_custom': 0,
+          'pack_id': null,
+          'source_id': sourceId,
+        });
+      }
+      await batch.commit(noResult: true);
+    });
+    return DictionarySource(
+      id: sourceId,
+      name: name,
+      path: path,
+      enabled: true,
+      entryCount: rules.length,
+      byteSize: byteSize,
+      importedAtMs: nowMs,
+    );
+  }
+
+  Future<void> setEnabled(int id, bool enabled) async {
+    final db = await _appDb.database;
+    await db.update('dictionary_sources', {'enabled': enabled ? 1 : 0},
+        where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> delete(int id) async {
+    final db = await _appDb.database;
+    await db.transaction((txn) async {
+      await txn.delete('dictionary', where: 'source_id = ?', whereArgs: [id]);
+      await txn.delete('dictionary_sources', where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  Future<void> deleteAll() async {
+    final db = await _appDb.database;
+    await db.transaction((txn) async {
+      await txn.delete('dictionary', where: 'source_id IS NOT NULL');
+      await txn.delete('dictionary_sources');
+    });
   }
 }
 

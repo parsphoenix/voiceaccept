@@ -427,6 +427,10 @@ class DictionaryEntry {
   final bool isCustom;
   final String? packId;
 
+  /// v2.1.1: id of the imported dictionary file this rule belongs to
+  /// (`null` for single rules added by hand / glossary / learned rules).
+  final int? sourceId;
+
   const DictionaryEntry({
     this.id,
     required this.spoken,
@@ -435,6 +439,7 @@ class DictionaryEntry {
     this.enabled = true,
     this.isCustom = true,
     this.packId,
+    this.sourceId,
   });
 
   DictionaryEntry copyWith({
@@ -445,6 +450,7 @@ class DictionaryEntry {
     bool? enabled,
     bool? isCustom,
     String? packId,
+    int? sourceId,
   }) {
     return DictionaryEntry(
       id: id ?? this.id,
@@ -454,6 +460,7 @@ class DictionaryEntry {
       enabled: enabled ?? this.enabled,
       isCustom: isCustom ?? this.isCustom,
       packId: packId ?? this.packId,
+      sourceId: sourceId ?? this.sourceId,
     );
   }
 
@@ -465,6 +472,7 @@ class DictionaryEntry {
         'enabled': enabled ? 1 : 0,
         'is_custom': isCustom ? 1 : 0,
         'pack_id': packId,
+        'source_id': sourceId,
       };
 
   factory DictionaryEntry.fromRow(Map<String, Object?> row) {
@@ -476,11 +484,79 @@ class DictionaryEntry {
       enabled: (row['enabled'] as int? ?? 1) == 1,
       isCustom: (row['is_custom'] as int? ?? 1) == 1,
       packId: row['pack_id'] as String?,
+      sourceId: row['source_id'] as int?,
     );
   }
 
   Map<String, Object?> toJson() => toRow();
   factory DictionaryEntry.fromJson(Map<String, Object?> json) => DictionaryEntry.fromRow(json);
+}
+
+/// v2.1.1: one imported dictionary file (e.g. a 2 MiB `.txt` word list).
+///
+/// The rules themselves live in the `dictionary` table with `source_id` set, and
+/// the UI shows one card per source (name, count, size, on/off switch, delete)
+/// instead of listing tens of thousands of words.
+class DictionarySource {
+  final int? id;
+  final String name;
+  final String? path;
+  final bool enabled;
+  final int entryCount;
+  final int byteSize;
+  final int importedAtMs;
+
+  const DictionarySource({
+    this.id,
+    required this.name,
+    this.path,
+    this.enabled = true,
+    this.entryCount = 0,
+    this.byteSize = 0,
+    this.importedAtMs = 0,
+  });
+
+  DictionarySource copyWith({
+    int? id,
+    String? name,
+    String? path,
+    bool? enabled,
+    int? entryCount,
+    int? byteSize,
+    int? importedAtMs,
+  }) {
+    return DictionarySource(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      path: path ?? this.path,
+      enabled: enabled ?? this.enabled,
+      entryCount: entryCount ?? this.entryCount,
+      byteSize: byteSize ?? this.byteSize,
+      importedAtMs: importedAtMs ?? this.importedAtMs,
+    );
+  }
+
+  Map<String, Object?> toRow() => {
+        if (id != null) 'id': id,
+        'name': name,
+        'path': path,
+        'enabled': enabled ? 1 : 0,
+        'entry_count': entryCount,
+        'byte_size': byteSize,
+        'imported_at': importedAtMs,
+      };
+
+  factory DictionarySource.fromRow(Map<String, Object?> row) {
+    return DictionarySource(
+      id: row['id'] as int?,
+      name: (row['name'] as String?) ?? '',
+      path: row['path'] as String?,
+      enabled: (row['enabled'] as int? ?? 1) == 1,
+      entryCount: (row['entry_count'] as int? ?? 0),
+      byteSize: (row['byte_size'] as int? ?? 0),
+      importedAtMs: (row['imported_at'] as int? ?? 0),
+    );
+  }
 }
 
 class Snippet {
@@ -549,6 +625,24 @@ class AppSettings {
   final int beamSize;
   final double temperature;
   final int maxContext;
+
+  // v2.1.1: Lombalo bilingual one-tap mode (Persian + English context terms).
+  // While enabled, the snapshot fields hold the user's previous settings so
+  // switching it off restores them exactly (survives app restarts).
+  final bool lombaloBilingualEnabled;
+  final String? lombaloPrevModelId;
+  final String? lombaloPrevLanguageMode;
+  final int? lombaloPrevBeamSize;
+  final bool? lombaloPrevTinylidEnabled;
+  final double? lombaloPrevContextScore;
+  final bool? lombaloPrevContextBiasEnabled;
+
+  /// v2.1.1: TinyASR tinylid code-switching in auto/mixed modes (default on,
+  /// matching the previous behaviour) and optional context biasing outside the
+  /// Lombalo mode (default off, score in `0..7.0`).
+  final bool tinyAsrTinylidEnabled;
+  final bool tinyAsrContextBiasEnabled;
+  final double tinyAsrContextScore;
 
   // Audio / VAD / streaming
   final bool vadEnabled;
@@ -720,6 +814,16 @@ class AppSettings {
     this.beamSize = 1,
     this.temperature = 0.0,
     this.maxContext = 0,
+    this.lombaloBilingualEnabled = false,
+    this.lombaloPrevModelId,
+    this.lombaloPrevLanguageMode,
+    this.lombaloPrevBeamSize,
+    this.lombaloPrevTinylidEnabled,
+    this.lombaloPrevContextScore,
+    this.lombaloPrevContextBiasEnabled,
+    this.tinyAsrTinylidEnabled = true,
+    this.tinyAsrContextBiasEnabled = false,
+    this.tinyAsrContextScore = 1.5,
     this.vadEnabled = true,
     this.vadThreshold = 0.018,
     this.vadSilenceMs = 700,
@@ -765,8 +869,8 @@ class AppSettings {
     this.desktopStartWithWindows = false,
     this.wakeWordEnabled = false,
     this.wakeWordPhrase = 'voice accept',
-    this.updateCheckOnStartup = true,
-    this.updateAutoApply = true,
+    this.updateCheckOnStartup = false,
+    this.updateAutoApply = false,
     this.editorFontSize = 'medium',
     this.cloudProviderId = '',
     this.cloudModel = '',
@@ -796,6 +900,17 @@ class AppSettings {
     int? beamSize,
     double? temperature,
     int? maxContext,
+    bool? lombaloBilingualEnabled,
+    String? lombaloPrevModelId,
+    bool clearLombaloPrevModel = false,
+    String? lombaloPrevLanguageMode,
+    int? lombaloPrevBeamSize,
+    bool? lombaloPrevTinylidEnabled,
+    double? lombaloPrevContextScore,
+    bool? lombaloPrevContextBiasEnabled,
+    bool? tinyAsrTinylidEnabled,
+    bool? tinyAsrContextBiasEnabled,
+    double? tinyAsrContextScore,
     bool? vadEnabled,
     double? vadThreshold,
     int? vadSilenceMs,
@@ -872,6 +987,18 @@ class AppSettings {
       beamSize: beamSize ?? this.beamSize,
       temperature: temperature ?? this.temperature,
       maxContext: maxContext ?? this.maxContext,
+      lombaloBilingualEnabled: lombaloBilingualEnabled ?? this.lombaloBilingualEnabled,
+      lombaloPrevModelId:
+          clearLombaloPrevModel ? null : (lombaloPrevModelId ?? this.lombaloPrevModelId),
+      lombaloPrevLanguageMode: lombaloPrevLanguageMode ?? this.lombaloPrevLanguageMode,
+      lombaloPrevBeamSize: lombaloPrevBeamSize ?? this.lombaloPrevBeamSize,
+      lombaloPrevTinylidEnabled: lombaloPrevTinylidEnabled ?? this.lombaloPrevTinylidEnabled,
+      lombaloPrevContextScore: lombaloPrevContextScore ?? this.lombaloPrevContextScore,
+      lombaloPrevContextBiasEnabled:
+          lombaloPrevContextBiasEnabled ?? this.lombaloPrevContextBiasEnabled,
+      tinyAsrTinylidEnabled: tinyAsrTinylidEnabled ?? this.tinyAsrTinylidEnabled,
+      tinyAsrContextBiasEnabled: tinyAsrContextBiasEnabled ?? this.tinyAsrContextBiasEnabled,
+      tinyAsrContextScore: tinyAsrContextScore ?? this.tinyAsrContextScore,
       vadEnabled: vadEnabled ?? this.vadEnabled,
       vadThreshold: vadThreshold ?? this.vadThreshold,
       vadSilenceMs: vadSilenceMs ?? this.vadSilenceMs,
@@ -955,6 +1082,16 @@ class AppSettings {
         'beamSize': beamSize,
         'temperature': temperature,
         'maxContext': maxContext,
+        'lombaloBilingualEnabled': lombaloBilingualEnabled,
+        'lombaloPrevModelId': lombaloPrevModelId,
+        'lombaloPrevLanguageMode': lombaloPrevLanguageMode,
+        'lombaloPrevBeamSize': lombaloPrevBeamSize,
+        'lombaloPrevTinylidEnabled': lombaloPrevTinylidEnabled,
+        'lombaloPrevContextScore': lombaloPrevContextScore,
+        'lombaloPrevContextBiasEnabled': lombaloPrevContextBiasEnabled,
+        'tinyAsrTinylidEnabled': tinyAsrTinylidEnabled,
+        'tinyAsrContextBiasEnabled': tinyAsrContextBiasEnabled,
+        'tinyAsrContextScore': tinyAsrContextScore,
         'vadEnabled': vadEnabled,
         'vadThreshold': vadThreshold,
         'vadSilenceMs': vadSilenceMs,
@@ -1047,6 +1184,20 @@ class AppSettings {
       beamSize: _int(json['beamSize'], d.beamSize).clamp(1, 8),
       temperature: _double(json['temperature'], d.temperature),
       maxContext: _int(json['maxContext'], d.maxContext),
+      lombaloBilingualEnabled: _bool(json['lombaloBilingualEnabled'], d.lombaloBilingualEnabled),
+      lombaloPrevModelId: json['lombaloPrevModelId'] as String?,
+      lombaloPrevLanguageMode: json['lombaloPrevLanguageMode'] as String?,
+      lombaloPrevBeamSize: (json['lombaloPrevBeamSize'] as num?)?.toInt(),
+      lombaloPrevTinylidEnabled: json['lombaloPrevTinylidEnabled'] is bool
+          ? json['lombaloPrevTinylidEnabled'] as bool
+          : null,
+      lombaloPrevContextScore: (json['lombaloPrevContextScore'] as num?)?.toDouble(),
+      lombaloPrevContextBiasEnabled: json['lombaloPrevContextBiasEnabled'] is bool
+          ? json['lombaloPrevContextBiasEnabled'] as bool
+          : null,
+      tinyAsrTinylidEnabled: _bool(json['tinyAsrTinylidEnabled'], d.tinyAsrTinylidEnabled),
+      tinyAsrContextBiasEnabled: _bool(json['tinyAsrContextBiasEnabled'], d.tinyAsrContextBiasEnabled),
+      tinyAsrContextScore: _double(json['tinyAsrContextScore'], d.tinyAsrContextScore),
       vadEnabled: _bool(json['vadEnabled'], d.vadEnabled),
       vadThreshold: _double(json['vadThreshold'], d.vadThreshold),
       vadSilenceMs: _int(json['vadSilenceMs'], d.vadSilenceMs).clamp(150, 5000),

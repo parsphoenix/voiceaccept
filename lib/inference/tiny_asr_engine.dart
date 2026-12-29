@@ -136,14 +136,23 @@ class TinyAsrEngine implements InferenceEngine {
     String language, {
     required int beams,
     required bool live,
+    String? context,
+    double contextScore = 0.0,
   }) async {
-    final result = await _channel.invokeMethod<Map>('transcribe', {
+    final ctx = (context ?? '').trim();
+    final score = EngineConfig.clampContextScore(contextScore);
+    final args = <String, Object?>{
       'handle': _handle,
       'samples': samples,
       'language': language,
       'beamSize': beams,
       'live': live,
-    });
+    };
+    if (ctx.isNotEmpty && score > 0) {
+      args['context'] = ctx.length > 4000 ? ctx.substring(0, 4000) : ctx;
+      args['contextScore'] = score;
+    }
+    final result = await _channel.invokeMethod<Map>('transcribe', args);
     final map = (result ?? const {}).cast<Object?, Object?>();
     final text = (map['text'] as String?)?.trim() ?? '';
     final segments = <TranscriptionSegment>[];
@@ -192,13 +201,15 @@ class TinyAsrEngine implements InferenceEngine {
         detail: TinyAsrLanguage.mismatchDetail(language, _languages),
       );
     }
-    final beams = config.live ? 1 : (config.beamSize <= 0 ? 1 : config.beamSize);
+    final beams = config.beamSize <= 0 ? 1 : (config.beamSize > 16 ? 16 : config.beamSize);
+    final context = (config.contextPhrases ?? '').trim();
+    final contextScore = EngineConfig.clampContextScore(config.contextScore);
     final stopwatch = Stopwatch()..start();
     try {
       // ---- v1.5.0: real code-switching via tinylid ------------------------
       final baseLang = TinyAsrLanguage.resolve('fa', _languages);
       final enLang = TinyAsrLanguage.resolve('en', _languages);
-      if (isAutoMixedRequest(language) && baseLang != null && enLang != null) {
+      if (config.tinylidEnabled && isAutoMixedRequest(language) && baseLang != null && enLang != null) {
         final lid = await _ensureLid();
         if (lid != 0) {
           final pass = await CodeSwitchPass.run(
@@ -206,7 +217,8 @@ class TinyAsrEngine implements InferenceEngine {
             baseLanguage: baseLang,
             secondaryLanguage: enLang,
             lidPredict: (chunk) => _lidPredict(lid, chunk, '$baseLang,$enLang'),
-            decode: (chunk, lang) => _decodeNative(chunk, lang, beams: beams, live: config.live),
+            decode: (chunk, lang) => _decodeNative(chunk, lang,
+                beams: beams, live: config.live, context: context, contextScore: contextScore),
           );
           stopwatch.stop();
           return InferenceResult(
@@ -220,7 +232,8 @@ class TinyAsrEngine implements InferenceEngine {
       }
 
       // ---- classic single-language decode ---------------------------------
-      final res = await _decodeNative(samples, resolved, beams: beams, live: config.live);
+      final res = await _decodeNative(samples, resolved,
+          beams: beams, live: config.live, context: context, contextScore: contextScore);
       stopwatch.stop();
       return InferenceResult(
         text: res.text,

@@ -19,6 +19,18 @@ class EngineConfig {
   /// (0 = off, standard 6 dB, «بسیار حساس» 15 dB).
   final double gainDb;
 
+  /// v2.1.1: TinyASR tinylid code-switching in auto/mixed modes. Default on
+  /// (previous behaviour); the Lombalo bilingual mode turns it off.
+  final bool tinylidEnabled;
+
+  /// v2.1.1: context-biasing phrase list (English terms, comma-separated)
+  /// passed to `tinyasr_file_set_context` / `tinyasr_session_set_context`.
+  /// Empty/null = no biasing.
+  final String? contextPhrases;
+
+  /// v2.1.1: context/hotword score for [contextPhrases]; clamped to `<= 7.0`.
+  final double contextScore;
+
   const EngineConfig({
     this.threads = 4,
     this.beamSize = 1,
@@ -27,7 +39,18 @@ class EngineConfig {
     this.live = false,
     this.quietBoost = false,
     this.gainDb = 0.0,
+    this.tinylidEnabled = true,
+    this.contextPhrases,
+    this.contextScore = 0.0,
   });
+
+  /// Safe context score ceiling shared by every engine adapter.
+  static const double maxContextScore = 7.0;
+
+  static double clampContextScore(double value) {
+    if (value.isNaN || value <= 0) return 0;
+    return value > maxContextScore ? maxContextScore : value;
+  }
 }
 
 class TranscriptionSegment {

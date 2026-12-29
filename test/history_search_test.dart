@@ -99,7 +99,7 @@ void main() {
 
   group('Database schema v2 index for History pagination/search', () {
     test('schema version is 4 and ships the ordered created_at/id index', () {
-      expect(AppDatabase.schemaVersion, 5);
+      expect(AppDatabase.schemaVersion, 6);
       expect(AppDatabase.v2IndexStatements.length, 1);
       final stmt = AppDatabase.v2IndexStatements.single;
       expect(stmt, contains('idx_transcriptions_created_id'));

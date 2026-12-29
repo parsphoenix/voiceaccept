@@ -33,11 +33,14 @@ import '../inference/inference_router.dart';
 import '../inference/file_transcriber.dart';
 import '../inference/inference_engine.dart';
 import '../inference/live_streaming_decoder.dart';
+import '../inference/lombalo_bilingual.dart';
 import '../inference/memory_guard.dart';
 import '../inference/model_format_router.dart';
 import '../inference/streaming_coordinator.dart';
 import '../post_processing/auto_paragraph.dart';
+import '../post_processing/custom_dictionary.dart' show DictionaryRule;
 import '../post_processing/exporters.dart';
+import '../post_processing/glossary_packs.dart' show activePackTerms;
 import '../post_processing/initial_prompt_builder.dart';
 import '../post_processing/language_mode.dart';
 import '../post_processing/llm_refiner.dart';
@@ -68,6 +71,8 @@ final modelRepositoryProvider =
     Provider<ModelRepository>((ref) => ModelRepository(ref.watch(databaseProvider)));
 final dictionaryRepositoryProvider = Provider<DictionaryRepository>(
     (ref) => DictionaryRepository(ref.watch(databaseProvider)));
+final dictionarySourceRepositoryProvider = Provider<DictionarySourceRepository>(
+    (ref) => DictionarySourceRepository(ref.watch(databaseProvider)));
 final snippetRepositoryProvider =
     Provider<SnippetRepository>((ref) => SnippetRepository(ref.watch(databaseProvider)));
 final backupRepositoryProvider = Provider<BackupRepository>(
@@ -373,6 +378,58 @@ class DictionaryNotifier extends Notifier<List<DictionaryEntry>> {
 
 final dictionaryProvider =
     NotifierProvider<DictionaryNotifier, List<DictionaryEntry>>(DictionaryNotifier.new);
+
+/// v2.1.1: imported dictionary files (`dictionary_sources`). Each one is shown
+/// as a compact card with an on/off switch; rules of an enabled source are
+/// merged into [dictionaryProvider] for transcription, rules of a disabled
+/// source are not loaded at all.
+class DictionarySourcesNotifier extends Notifier<List<DictionarySource>> {
+  @override
+  List<DictionarySource> build() {
+    Future.microtask(load);
+    return const [];
+  }
+
+  Future<void> load() async {
+    try {
+      state = await ref.read(dictionarySourceRepositoryProvider).list();
+    } catch (_) {
+      state = const [];
+    }
+  }
+
+  Future<DictionarySource> importRules({
+    required String name,
+    String? path,
+    required int byteSize,
+    required List<DictionaryRule> rules,
+  }) async {
+    final source = await ref.read(dictionarySourceRepositoryProvider).importRules(
+          name: name,
+          path: path,
+          byteSize: byteSize,
+          rules: rules,
+        );
+    await load();
+    await ref.read(dictionaryProvider.notifier).load();
+    return source;
+  }
+
+  Future<void> toggle(int id, bool enabled) async {
+    await ref.read(dictionarySourceRepositoryProvider).setEnabled(id, enabled);
+    await load();
+    await ref.read(dictionaryProvider.notifier).load();
+  }
+
+  Future<void> remove(int id) async {
+    await ref.read(dictionarySourceRepositoryProvider).delete(id);
+    await load();
+    await ref.read(dictionaryProvider.notifier).load();
+  }
+}
+
+final dictionarySourcesProvider =
+    NotifierProvider<DictionarySourcesNotifier, List<DictionarySource>>(DictionarySourcesNotifier.new);
 
 class SnippetsNotifier extends Notifier<List<Snippet>> {
   @override
@@ -1120,6 +1177,9 @@ class DictationController extends Notifier<DictationState> {
     bool live = false,
   }) async {
     final settings = ref.read(settingsProvider);
+    // v2.1.1: Lombalo bilingual mode always decodes with Persian (`fa`) —
+    // never `en` and never the tinylid auto-switch path.
+    final effectiveLanguage = settings.lombaloBilingualEnabled ? LombaloBilingual.language : language;
     final model = _sessionFallbackModel ?? _sessionModel ?? _selectedModel(settings);
     if (model == null) throw AppException('هیچ مدلی انتخاب نشده است');
     // v1.6.0: optional light denoiser for noisy environments before ASR.
@@ -1175,7 +1235,7 @@ class DictationController extends Notifier<DictationState> {
     }
     return _engine.transcribe(
       prepared,
-      language: language,
+      language: effectiveLanguage,
       initialPrompt: prompt,
       config: config,
     );
@@ -1198,15 +1258,32 @@ class DictationController extends Notifier<DictationState> {
     return s.threads.clamp(1, limit > 0 ? limit : 1);
   }
 
-  EngineConfig _engineConfig(AppSettings s, {bool live = false}) => EngineConfig(
-        threads: _threadsFor(s),
-        beamSize: live ? 1 : s.beamSize,
-        temperature: live ? 0.0 : s.temperature,
-        maxContext: s.maxContext,
-        live: live,
-        quietBoost: false,
-        gainDb: MicSensitivity.maxGainDb(s.micSensitivity),
+  EngineConfig _engineConfig(AppSettings s, {bool live = false}) {
+    final lombalo = s.lombaloBilingualEnabled;
+    final useContext = lombalo || s.tinyAsrContextBiasEnabled;
+    String? context;
+    var contextScore = 0.0;
+    if (useContext) {
+      context = LombaloBilingual.buildContextPhrases(
+        dictionaryEntries: ref.read(dictionaryProvider),
+        enabledPackTerms: activePackTerms(s.enabledPacks),
       );
+      contextScore = EngineConfig.clampContextScore(
+          lombalo ? LombaloBilingual.testedContextScore : s.tinyAsrContextScore);
+    }
+    return EngineConfig(
+      threads: _threadsFor(s),
+      beamSize: lombalo ? LombaloBilingual.testedBeam : (live ? 1 : s.beamSize),
+      temperature: live ? 0.0 : s.temperature,
+      maxContext: s.maxContext,
+      live: live,
+      quietBoost: false,
+      gainDb: MicSensitivity.maxGainDb(s.micSensitivity),
+      tinylidEnabled: s.tinyAsrTinylidEnabled,
+      contextPhrases: context,
+      contextScore: contextScore,
+    );
+  }
 
   InstalledModel? _selectedModel(AppSettings settings) =>
       selectedModelOf(settings, ref.read(modelsProvider));
