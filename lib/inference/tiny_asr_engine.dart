@@ -35,7 +35,7 @@ class TinyAsrEngine implements InferenceEngine {
   // v2.2.0: Smart Mixed companion (English) pack loaded next to the fa.tzf judge.
   int _companionHandle = 0;
   String _companionPath = '';
-  bool _companionTried = false;
+  int _companionAttempts = 0;
   List<String> _companionLanguages = const [];
 
   @override
@@ -88,7 +88,7 @@ class TinyAsrEngine implements InferenceEngine {
       _modelId = model.id;
       _languages = langs;
       _companionPath = (config.companionModelPath ?? '').trim();
-      _companionTried = false;
+      _companionAttempts = 0;
       _nativeInfo = 'TinyASR ${map['version'] ?? ''} · زبان‌ها: ${langs.join(', ')}';
     } on PlatformException catch (e) {
       throw AppException('بارگذاری مدل TinyASR ناموفق بود', detail: e.message);
@@ -209,9 +209,11 @@ class TinyAsrEngine implements InferenceEngine {
     if (_companionHandle != 0) return true;
     final target = (path ?? _companionPath).trim();
     if (target.isEmpty) return false;
-    if (_companionTried && target == _companionPath) return false;
+    // v2.2.1: allow one retry after a failed attempt (e.g. a slow first
+    // decompression interrupted), then stop retrying the same broken file.
+    if (target == _companionPath && _companionAttempts >= 2) return false;
     _companionPath = target;
-    _companionTried = true;
+    _companionAttempts++; 
     try {
       final res = await _channel.invokeMethod<Map>('init', {
         'path': target,
@@ -265,7 +267,10 @@ class TinyAsrEngine implements InferenceEngine {
     required Stopwatch stopwatch,
   }) async {
     await _ensureCompanion(companionPath, threads);
-    final runtime = _TinyAsrMixedRuntime(this, beams: beams, context: context, contextScore: contextScore);
+    // v2.2.1: Dictagram's accurate pass uses TinyASR's DEFAULT_BEAM (4).
+    final accurateBeams = beams < MixedAsr.accurateBeam ? MixedAsr.accurateBeam : beams;
+    final runtime =
+        _TinyAsrMixedRuntime(this, beams: accurateBeams, context: context, contextScore: contextScore);
     final audioMs = (samples.length * 1000 / 16000).round();
     if (resolved == null && wantsEnglish) {
       // English-only request on a fa-only judge pack: the companion writes it.
@@ -291,7 +296,7 @@ class TinyAsrEngine implements InferenceEngine {
     if (sentence.words.isEmpty) {
       // no VAD speech (or empty pass): fall back to the classic single decode
       final res = await _decodeNativeOn(_handle, samples, hint,
-          beams: beams, live: false, context: context, contextScore: contextScore);
+          beams: accurateBeams, live: false, context: context, contextScore: contextScore);
       stopwatch.stop();
       return InferenceResult(
         text: res.text,
@@ -420,7 +425,7 @@ class TinyAsrEngine implements InferenceEngine {
     _lidTried = false;
     _companionHandle = 0;
     _companionLanguages = const [];
-    _companionTried = false;
+    _companionAttempts = 0;
     _companionPath = '';
     if (companion != 0) {
       try {

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "tinyasr.h"
+#include "tinylid.h"
 
 #if defined(_WIN32)
 #define VA_EXPORT __declspec(dllexport)
@@ -64,6 +65,23 @@ std::string jsonArrayOfStrings(const std::vector<std::string> &items) {
 std::string emptyResultJson(const std::string &lang, const std::string &error) {
     return "{\"language\":\"" + jsonEscape(lang) + "\",\"error\":\"" + jsonEscape(error) +
            "\",\"pieces\":[]}";
+}
+
+std::vector<uint8_t> readFileBytes(const std::string &path) {
+    std::vector<uint8_t> data;
+    if (path.empty()) return data;
+    FILE *f = std::fopen(path.c_str(), "rb");
+    if (f == nullptr) return data;
+    std::fseek(f, 0, SEEK_END);
+    long len = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    if (len > 0) {
+        data.resize(static_cast<size_t>(len));
+        size_t got = std::fread(data.data(), 1, data.size(), f);
+        data.resize(got);
+    }
+    std::fclose(f);
+    return data;
 }
 
 }  // namespace
@@ -142,7 +160,7 @@ VA_EXPORT const char *va_tinyasr_transcribe_ctx_json(void *handle,
     }
     char err[512];
     err[0] = '\0';
-    const int beam = beam_size > 0 ? (beam_size > 16 ? 16 : beam_size) : 1;
+    const int beam = beam_size > 0 ? (beam_size > 16 ? 16 : beam_size) : 4; // 0: TinyASR DEFAULT_BEAM
     tinyasr_file *file = tinyasr_file_new(models, lang.c_str(), static_cast<uint32_t>(beam), err, sizeof err);
     if (file == nullptr) {
         const std::string msg = err[0] != '\0' ? std::string(err) : std::string("invalid language for this pack");
@@ -164,6 +182,11 @@ VA_EXPORT const char *va_tinyasr_transcribe_ctx_json(void *handle,
     for (int offset = 0; offset < n_samples; offset += kChunk) {
         const int len = (n_samples - offset) < kChunk ? (n_samples - offset) : kChunk;
         tinyasr_file_push(file, samples + offset, static_cast<size_t>(len));
+    }
+    // v2.2.1: 0.4 s of trailing silence before finish (Dictagram's accurate pass).
+    {
+        static const float kTailSilence[6400] = {0.0f};
+        tinyasr_file_push(file, kTailSilence, 6400);
     }
     tinyasr_file_finish(file);
 
@@ -193,6 +216,73 @@ VA_EXPORT const char *va_tinyasr_transcribe_json(void *handle,
                                                  const char *language,
                                                  int beam_size) {
     return va_tinyasr_transcribe_ctx_json(handle, samples, n_samples, language, beam_size, nullptr, 0.0f);
+}
+
+// ---------------------------------------------------------------------------
+// v2.2.1: tinylid (spoken language ID) for the desktop Smart Mixed pipeline —
+// the same library's tinylid.h, used by the Android JNI wrapper since v1.5.0.
+// ---------------------------------------------------------------------------
+
+// Loads tinylid.bin (+ optional silero_vad.onnx for tinylid_speech). NULL on
+// failure; see va_tinyasr_last_error.
+VA_EXPORT void *va_tinylid_init(const char *lid_path, const char *vad_path) {
+    g_last_error.clear();
+    const std::string lid = lid_path != nullptr ? std::string(lid_path) : std::string();
+    if (lid.empty()) {
+        g_last_error = "tinylid path is empty";
+        return nullptr;
+    }
+    std::vector<uint8_t> bytes = readFileBytes(lid);
+    if (bytes.empty()) {
+        g_last_error = "tinylid model cannot be read";
+        return nullptr;
+    }
+    TinylidModel *m = tinylid_load(bytes.data(), bytes.size());
+    if (m == nullptr) {
+        g_last_error = "tinylid_load failed (invalid model)";
+        return nullptr;
+    }
+    const std::string vad = vad_path != nullptr ? std::string(vad_path) : std::string();
+    if (!vad.empty()) {
+        const std::vector<uint8_t> v = readFileBytes(vad);
+        if (!v.empty()) {
+            tinylid_set_vad(m, v.data(), v.size());
+        }
+    }
+    tinylid_set_threads(m, 1);
+    return reinterpret_cast<void *>(m);
+}
+
+VA_EXPORT void va_tinylid_free(void *handle) {
+    if (handle == nullptr) return;
+    tinylid_free(reinterpret_cast<TinylidModel *>(handle));
+}
+
+// 1: found (lang_out NUL-terminated, p_out its probability among candidates);
+// 0: no speech / no candidate this model knows; -1: invalid arguments.
+VA_EXPORT int va_tinylid_detect(void *handle, const float *samples, int n_samples,
+                                const char *candidates, char *lang_out, int lang_len, float *p_out) {
+    if (handle == nullptr || samples == nullptr || n_samples <= 0 || lang_out == nullptr || lang_len <= 0) {
+        return -1;
+    }
+    lang_out[0] = '\0';
+    if (p_out != nullptr) *p_out = 0.0f;
+    const TinylidModel *m = reinterpret_cast<const TinylidModel *>(handle);
+    const int32_t rc = tinylid_detect(m, samples, static_cast<size_t>(n_samples), candidates,
+                                      lang_out, static_cast<size_t>(lang_len), p_out);
+    if (rc == 1) return 1;
+    if (rc == 0) return 0;
+    return -1;
+}
+
+// v2.2.1: milliseconds of Silero-VAD speech inside `samples` (tinylid_speech).
+VA_EXPORT int va_tinylid_speech_ms(void *handle, const float *samples, int n_samples) {
+    if (handle == nullptr || samples == nullptr || n_samples <= 0) return 0;
+    const TinylidModel *m = reinterpret_cast<const TinylidModel *>(handle);
+    std::vector<float> speech(static_cast<size_t>(n_samples));
+    const int64_t k = tinylid_speech(m, samples, static_cast<size_t>(n_samples), speech.data());
+    if (k <= 0) return 0;
+    return static_cast<int>((k * 1000) / 16000);
 }
 
 }  // extern "C"

@@ -179,6 +179,17 @@ class MixedAsr {
   /// A gap (seconds) between two words that the second ear may fill.
   static const double holeSeconds = 0.7;
 
+  /// Seconds trimmed from the end of a hole when the companion decode comes
+  /// back empty: TinyASR's file pass sometimes writes nothing when the slice
+  /// ends on the very onset of the next word, and a slightly shorter window
+  /// speaks again (v2.2.1).
+  static const double holeRetryTrimSeconds = 0.12;
+
+  /// TinyASR's `DEFAULT_BEAM` (4): the full-context accurate passes of the
+  /// mixed pipeline use at least this many beams even when the user's quick
+  /// decode setting is greedy (1) — Dictagram's accurate pass uses 4 (v2.2.1).
+  static const int accurateBeam = 4;
+
   /// Seconds added after every word's end when looking for gaps.
   static const double wordTailSeconds = 0.2;
 
@@ -470,22 +481,51 @@ class MixedAsrPipeline {
 
   /// A model that cannot write the other script leaves holes where the other
   /// language was spoken; the second ear fills them in that script.
+  ///
+  /// v2.2.1: when no English companion is installed, the judge pack itself
+  /// (`fa.tzf` writes English words in Latin letters) is still used as the
+  /// second ear, so English words inside Persian speech are never dropped
+  /// just because only `fa.tzf` was downloaded.
   Future<void> secondEar(Float32List audio, String lang, List<MixedWord> words) async {
+    final j = judge();
     String? second;
+    var judgeItself = false;
     if (MixedAsr.latinScript(lang)) {
-      second = judge();
+      second = j;
     } else if (runtime.supports(latinFallback)) {
       // companion English pack fills English holes inside Persian sentences
       second = latinFallback;
+    } else if (j == lang && runtime.isJudgePack(lang)) {
+      second = j;
+      judgeItself = true;
     }
-    if (second == null || second == lang || !runtime.supports(second)) return;
-    await fillHoles(audio, second, words);
+    if (second == null || !runtime.supports(second)) return;
+    if (second == lang && !judgeItself) return;
+    // The judge writes the other script itself; when the companion comes
+    // back empty for a small hole, the judge is asked before giving up.
+    final fallback = MixedAsr.latinScript(second) && j != null && j != second ? j : null;
+    // When the judge itself fills holes of a Persian sentence, only its Latin
+    // (English) words are wanted — the Persian around the hole is already there.
+    await fillHoles(audio, second, words,
+        fallbackLang: fallback, keepLatin: judgeItself ? true : null);
   }
 
   /// Runs [companion] only on > [MixedAsr.holeSeconds] gaps between words
   /// with >= [MixedAsr.holeMinSpeechMs] of speech, keeping only words whose
   /// script matches the companion language.
-  Future<void> fillHoles(Float32List audio, String companion, List<MixedWord> words) async {
+  ///
+  /// v2.2.1: if the companion returns nothing for a hole, the slice is retried
+  /// trimmed by [MixedAsr.holeRetryTrimSeconds]; if that also comes back empty
+  /// and [fallbackLang] is given (the script judge), the judge reads the hole
+  /// and only its words of the wanted script are kept (capped to a plausible
+  /// count for the amount of speech).
+  Future<void> fillHoles(
+    Float32List audio,
+    String companion,
+    List<MixedWord> words, {
+    String? fallbackLang,
+    bool? keepLatin,
+  }) async {
     final total = audio.length / MixedAsr.sampleRate;
     final holes = <(int at, double a, double b)>[];
     var from = 0.0;
@@ -496,23 +536,50 @@ class MixedAsrPipeline {
     }
     if (total - from > MixedAsr.holeSeconds) holes.add((words.length, from, total));
 
-    final wantLatin = MixedAsr.latinScript(companion);
+    final wantLatin = keepLatin ?? MixedAsr.latinScript(companion);
     for (final h in holes.reversed) {
       final (at, a, b) = h;
       final i = MixedAsr.sampleAt(a, audio.length);
       final j = math.min(MixedAsr.sampleAt(b, audio.length), audio.length);
       if (i >= j) continue;
       final slice = Float32List.sublistView(audio, i, j);
-      if (await runtime.speechMs(slice) < MixedAsr.holeMinSpeechMs) continue;
-      final extra = List<MixedWord>.of((await decodeWords(slice, companion)).words);
-      // only the companion's own script counts, never a second guess at the first
-      extra.retainWhere((w) {
-        final s = MixedAsr.latinShare([w.text]);
-        return s != null && (s.share >= 0.5) == wantLatin;
-      });
+      final speech = await runtime.speechMs(slice);
+      if (speech < MixedAsr.holeMinSpeechMs) continue;
+      var extra = _sameScript((await decodeWords(slice, companion)).words, wantLatin);
+
+      // Retry on a slightly shorter window (see holeRetryTrimSeconds).
+      if (extra.isEmpty) {
+        final b2 = b - MixedAsr.holeRetryTrimSeconds;
+        if (b2 - a >= MixedAsr.holeRetryTrimSeconds) {
+          final j2 = math.min(MixedAsr.sampleAt(b2, audio.length), audio.length);
+          if (j2 > i) {
+            extra = _sameScript(
+                (await decodeWords(Float32List.sublistView(audio, i, j2), companion)).words, wantLatin);
+          }
+        }
+      }
+
+      // Last resort: the script judge reads the hole itself.
+      if (extra.isEmpty &&
+          fallbackLang != null &&
+          fallbackLang != companion &&
+          runtime.supports(fallbackLang)) {
+        final fromJudge = _sameScript((await decodeWords(slice, fallbackLang)).words, wantLatin);
+        final cap = math.max(1, (speech / 450).round());
+        extra = fromJudge.length > cap ? fromJudge.sublist(0, cap) : fromJudge;
+      }
+
       final shifted = [for (final w in extra) w.shifted(a)];
       words.insertAll(at.clamp(0, words.length), shifted);
     }
+  }
+
+  /// Only the companion's own script counts, never a second guess at the first.
+  static List<MixedWord> _sameScript(List<MixedWord> decoded, bool wantLatin) {
+    return decoded.where((w) {
+      final s = MixedAsr.latinShare([w.text]);
+      return s != null && (s.share >= 0.5) == wantLatin;
+    }).toList();
   }
 
   /// The judge's reading of [audio] in [to] says it is in its own (non-Latin)

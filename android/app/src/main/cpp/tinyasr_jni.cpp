@@ -272,7 +272,7 @@ Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeTranscribeJson(
 
     char err[512];
     err[0] = '\0';
-    const uint32_t beam = static_cast<uint32_t>(beams > 0 ? std::min<int>(beams, 16) : 1);
+    const uint32_t beam = static_cast<uint32_t>(beams > 0 ? std::min<int>(beams, 16) : 4);  // 0/<=0: TinyASR DEFAULT_BEAM
     tinyasr_file *f = tinyasr_file_new(m, lang.c_str(), beam, err, sizeof err);
     if (f == nullptr) {
         const std::string msg = err[0] != '\0' ? std::string(err)
@@ -290,6 +290,12 @@ Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeTranscribeJson(
     for (jsize off = 0; off < n_samples; off += kChunk) {
         const jsize len = std::min(kChunk, n_samples - off);
         tinyasr_file_push(f, samples + off, static_cast<size_t>(len));
+    }
+    // v2.2.1: 0.4 s of trailing silence before finish, as Dictagram's accurate
+    // pass does: the last word is never cut off.
+    {
+        static const std::vector<float> kTailSilence(6400, 0.0f);
+        tinyasr_file_push(f, kTailSilence.data(), kTailSilence.size());
     }
     tinyasr_file_finish(f);
     env->ReleaseFloatArrayElements(samples_array, samples, JNI_ABORT);
@@ -325,7 +331,7 @@ Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeTranscribeJsonCtx(
 
     char err[512];
     err[0] = '\0';
-    const uint32_t beam = static_cast<uint32_t>(beams > 0 ? std::min<int>(beams, 16) : 1);
+    const uint32_t beam = static_cast<uint32_t>(beams > 0 ? std::min<int>(beams, 16) : 4);  // 0/<=0: TinyASR DEFAULT_BEAM
     tinyasr_file *f = tinyasr_file_new(m, lang.c_str(), beam, err, sizeof err);
     if (f == nullptr) {
         const std::string msg = err[0] != '\0' ? std::string(err)
@@ -348,6 +354,12 @@ Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeTranscribeJsonCtx(
     for (jsize off = 0; off < n_samples; off += kChunk) {
         const jsize len = std::min(kChunk, n_samples - off);
         tinyasr_file_push(f, samples + off, static_cast<size_t>(len));
+    }
+    // v2.2.1: 0.4 s of trailing silence before finish, as Dictagram's accurate
+    // pass does: the last word is never cut off.
+    {
+        static const std::vector<float> kTailSilence(6400, 0.0f);
+        tinyasr_file_push(f, kTailSilence.data(), kTailSilence.size());
     }
     tinyasr_file_finish(f);
     env->ReleaseFloatArrayElements(samples_array, samples, JNI_ABORT);
@@ -386,7 +398,7 @@ Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeTranscribeLiveJson(
 
     char err[512];
     err[0] = '\0';
-    const uint32_t beam = static_cast<uint32_t>(beams > 0 ? std::min<int>(beams, 16) : 1);
+    const uint32_t beam = static_cast<uint32_t>(beams > 0 ? std::min<int>(beams, 16) : 4);  // 0/<=0: TinyASR DEFAULT_BEAM
     tinyasr_session *s = tinyasr_session_new(m, lang.c_str(), nullptr, beam, 0, err, sizeof err);
     if (s == nullptr) {
         const std::string msg = err[0] != '\0' ? std::string(err)
@@ -455,7 +467,7 @@ Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeTranscribeLiveJsonCtx(
 
     char err[512];
     err[0] = '\0';
-    const uint32_t beam = static_cast<uint32_t>(beams > 0 ? std::min<int>(beams, 16) : 1);
+    const uint32_t beam = static_cast<uint32_t>(beams > 0 ? std::min<int>(beams, 16) : 4);  // 0/<=0: TinyASR DEFAULT_BEAM
     tinyasr_session *s = tinyasr_session_new(m, lang.c_str(), nullptr, beam, 0, err, sizeof err);
     if (s == nullptr) {
         const std::string msg = err[0] != '\0' ? std::string(err)

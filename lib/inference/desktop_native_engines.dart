@@ -110,6 +110,26 @@ class DesktopEngineLibraries {
     }
     return null;
   }
+
+  /// v2.2.1: finds the bundled tinylid language-ID model (`tinylid.bin`) for
+  /// the desktop Smart Mixed pipeline, next to the model file or inside the
+  /// app bundle assets (same lookup as [findSileroVad]).
+  static String? findTinylid({String? modelPath, String? executablePath, FileExistsCheck? exists}) {
+    final check = exists ?? (String path) => File(path).existsSync();
+    final exe = executablePath ?? Platform.resolvedExecutable;
+    final exeDir = p.dirname(exe);
+    final candidates = <String>[
+      if (modelPath != null) p.join(p.dirname(modelPath), 'tinylid.bin'),
+      if (modelPath != null) p.join(modelPath, 'tinylid.bin'),
+      p.join(exeDir, 'data', 'flutter_assets', 'assets', 'models', 'tinylid.bin'),
+      p.join(exeDir, 'assets', 'models', 'tinylid.bin'),
+      p.join(exeDir, 'models', 'tinylid.bin'),
+    ];
+    for (final c in candidates) {
+      if (check(c)) return c;
+    }
+    return null;
+  }
 }
 
 /// Shared JSON parsing helpers for the desktop FFI engines (unit tested).
@@ -364,6 +384,30 @@ typedef _StringFnDart = Pointer<Utf8> Function();
 typedef _HandleStringFnNative = Pointer<Utf8> Function(Pointer<Void>);
 typedef _HandleStringFnDart = Pointer<Utf8> Function(Pointer<Void>);
 
+// v2.2.1: desktop tinylid bindings (va_tinylid_init / free / detect / speech_ms).
+typedef _LidInitNative = Pointer<Void> Function(Pointer<Utf8>, Pointer<Utf8>);
+typedef _LidInitDart = Pointer<Void> Function(Pointer<Utf8>, Pointer<Utf8>);
+typedef _LidDetectNative = Int32 Function(
+  Pointer<Void>,
+  Pointer<Float>,
+  Int32,
+  Pointer<Utf8>,
+  Pointer<Uint8>,
+  Int32,
+  Pointer<Float>,
+);
+typedef _LidDetectDart = int Function(
+  Pointer<Void>,
+  Pointer<Float>,
+  int,
+  Pointer<Utf8>,
+  Pointer<Uint8>,
+  int,
+  Pointer<Float>,
+);
+typedef _LidSpeechMsNative = Int32 Function(Pointer<Void>, Pointer<Float>, Int32);
+typedef _LidSpeechMsDart = int Function(Pointer<Void>, Pointer<Float>, int);
+
 /// Desktop whisper.cpp FFI engine (`libvoicewhisper.so` / `voicewhisper.dll`).
 /// Falls back to [WhisperCliEngine] in the router when this library is absent.
 class DesktopWhisperFfiEngine implements InferenceEngine {
@@ -558,9 +602,18 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
   // v2.2.0: Smart Mixed companion (English) pack next to the fa.tzf judge.
   Pointer<Void> _companionHandle = nullptr;
   String _companionPath = '';
-  bool _companionTried = false;
+  int _companionAttempts = 0;
   List<String> _companionLanguages = const [];
   String _pendingCompanionPath = '';
+
+  // v2.2.1: optional tinylid (language ID + Silero VAD speech ms) from the
+  // same desktop library (va_tinylid_*), when the build exposes it.
+  _LidInitDart? _lidInit;
+  _FreeDart? _lidFree;
+  _LidDetectDart? _lidDetect;
+  _LidSpeechMsDart? _lidSpeechMs;
+  Pointer<Void> _lidHandle = nullptr;
+  bool _lidTried = false;
 
   DesktopTinyAsrFfiEngine({
     DesktopPlatformSupport? support,
@@ -633,6 +686,18 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
         } catch (_) {
           _version = null;
         }
+        // v2.2.1: tinylid bindings are optional (older libraries lack them).
+        try {
+          _lidInit = lib.lookupFunction<_LidInitNative, _LidInitDart>('va_tinylid_init');
+          _lidFree = lib.lookupFunction<_FreeNative, _FreeDart>('va_tinylid_free');
+          _lidDetect = lib.lookupFunction<_LidDetectNative, _LidDetectDart>('va_tinylid_detect');
+          _lidSpeechMs = lib.lookupFunction<_LidSpeechMsNative, _LidSpeechMsDart>('va_tinylid_speech_ms');
+        } catch (_) {
+          _lidInit = null;
+          _lidFree = null;
+          _lidDetect = null;
+          _lidSpeechMs = null;
+        }
         _lib = lib;
       }
       final modelPath = await DesktopTinyAsrFiles.resolvePackPath(model.path);
@@ -656,13 +721,40 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
       _languages = DesktopEngineJson.parseLanguageList(langJson);
       _info = 'TinyASR ${_version != null ? _version!() : ''} · زبان‌ها: ${_languages.join(', ')}';
       _pendingCompanionPath = (config.companionModelPath ?? '').trim();
-      _companionTried = false;
+      _companionAttempts = 0;
+      _ensureLid(vad);
     } on AppException {
       rethrow;
     } catch (e) {
       throw AppException('بارگذاری کتابخانهٔ بومی TinyASR ناموفق بود', detail: '$e');
     }
   }
+
+  /// v2.2.1: loads the bundled tinylid model once (optional; the pipeline
+  /// falls back to the script ratio and the energy VAD when unavailable).
+  void _ensureLid(String vadPath) {
+    if (_lidHandle != nullptr || _lidTried) return;
+    _lidTried = true;
+    final init = _lidInit;
+    if (init == null) return;
+    final lidPath = DesktopEngineLibraries.findTinylid(
+      modelPath: _pendingCompanionPath.isNotEmpty ? _pendingCompanionPath : null,
+    );
+    if (lidPath == null) return;
+    final p = lidPath.toNativeUtf8();
+    final v = vadPath.toNativeUtf8();
+    try {
+      final h = init(p, v);
+      if (h != nullptr) _lidHandle = h;
+    } catch (_) {
+      _lidHandle = nullptr;
+    } finally {
+      malloc.free(p);
+      malloc.free(v);
+    }
+  }
+
+  bool get _hasLid => _lidHandle != nullptr && _lidDetect != null;
 
   bool get _isJudgePack => _languages.contains('fa') && !_languages.contains('en');
 
@@ -676,9 +768,9 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
     if (_companionHandle != nullptr) return true;
     final target = (path ?? _pendingCompanionPath).trim();
     if (target.isEmpty || _transcribeJson == null || _init == null) return false;
-    if (_companionTried && target == _companionPath) return false;
+    if (target == _companionPath && _companionAttempts >= 2) return false;
     _companionPath = target;
-    _companionTried = true;
+    _companionAttempts++;
     try {
       final file = File(target);
       if (!await file.exists()) return false;
@@ -790,7 +882,10 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
           (MixedAsr.isAutoMixedRequest(language) || resolved == 'fa' || (resolved == null && wantsEnglish));
       if (smartMixed) {
         await _ensureCompanion(config.companionModelPath, config.threads);
-        final runtime = _DesktopMixedRuntime(this, beams: beams, context: ctx, contextScore: ctxScore);
+        // v2.2.1: Dictagram's accurate pass uses TinyASR's DEFAULT_BEAM (4).
+        final accurateBeams = beams < MixedAsr.accurateBeam ? MixedAsr.accurateBeam : beams;
+        final runtime =
+            _DesktopMixedRuntime(this, beams: accurateBeams, context: ctx, contextScore: ctxScore);
         if (resolved == null) {
           // English-only request on a fa-only judge pack: the companion writes it.
           if (!runtime.supports('en')) {
@@ -886,9 +981,16 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
     }
     _companionHandle = nullptr;
     _companionLanguages = const [];
-    _companionTried = false;
+    _companionAttempts = 0;
     _companionPath = '';
     _pendingCompanionPath = '';
+    if (_lidHandle != nullptr && _lidFree != null) {
+      try {
+        _lidFree!(_lidHandle);
+      } catch (_) {}
+    }
+    _lidHandle = nullptr;
+    _lidTried = false;
     if (_handle != nullptr && _free != null) {
       try {
         _free!(_handle);
@@ -900,10 +1002,11 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
   }
 }
 
-/// v2.2.0: [MixedAsrRuntime] for the desktop FFI engine. The desktop library
-/// of this release has no tinylid binding, so `detect` is unavailable (the
-/// script ratio of the fa.tzf judge decides the language) and speech length
-/// comes from the shared energy VAD.
+/// v2.2.1: [MixedAsrRuntime] for the desktop FFI engine. tinylid detection
+/// and Silero VAD speech length are used when the bundled library exposes the
+/// `va_tinylid_*` bindings; without them `detect` is unavailable (the script
+/// ratio of the fa.tzf judge decides the language) and speech length comes
+/// from the shared energy VAD.
 class _DesktopMixedRuntime implements MixedAsrRuntime {
   final DesktopTinyAsrFfiEngine engine;
   final int beams;
@@ -922,10 +1025,59 @@ class _DesktopMixedRuntime implements MixedAsrRuntime {
   bool isJudgePack(String lang) => lang == 'fa' && engine._isJudgePack;
 
   @override
-  Future<MixedLid?> detect(Float32List audio, List<String> candidates) async => null;
+  Future<MixedLid?> detect(Float32List audio, List<String> candidates) async {
+    if (audio.isEmpty || candidates.isEmpty || !engine._hasLid) return null;
+    final n = audio.length;
+    final buf = malloc<Float>(n);
+    final cand = candidates.join(',').toNativeUtf8();
+    final langOut = malloc<Uint8>(32);
+    final pOut = malloc<Float>(1);
+    try {
+      for (var i = 0; i < n; i++) {
+        buf[i] = audio[i];
+      }
+      pOut.value = 0;
+      final rc = engine._lidDetect!(engine._lidHandle, buf, n, cand, langOut, 32, pOut);
+      if (rc != 1) return null;
+      final raw = langOut.asTypedList(32);
+      final codes = <int>[];
+      for (final b in raw) {
+        if (b == 0) break;
+        codes.add(b);
+      }
+      final lang = String.fromCharCodes(codes).trim().toLowerCase();
+      if (lang.isEmpty) return null;
+      return MixedLid(lang, pOut.value.toDouble());
+    } catch (_) {
+      return null;
+    } finally {
+      malloc.free(buf);
+      malloc.free(cand);
+      malloc.free(langOut);
+      malloc.free(pOut);
+    }
+  }
 
   @override
-  Future<int> speechMs(Float32List audio) async => MixedVad.speechMs(audio);
+  Future<int> speechMs(Float32List audio) async {
+    if (audio.isEmpty) return 0;
+    if (engine._lidHandle != nullptr && engine._lidSpeechMs != null) {
+      final n = audio.length;
+      final buf = malloc<Float>(n);
+      try {
+        for (var i = 0; i < n; i++) {
+          buf[i] = audio[i];
+        }
+        final ms = engine._lidSpeechMs!(engine._lidHandle, buf, n);
+        if (ms >= 0) return ms;
+      } catch (_) {
+        // fall through to the energy VAD
+      } finally {
+        malloc.free(buf);
+      }
+    }
+    return MixedVad.speechMs(audio);
+  }
 
   @override
   Future<MixedDecodeResult> decode(Float32List audio, String lang) async {

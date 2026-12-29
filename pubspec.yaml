@@ -1,7 +1,7 @@
 name: voiceaccept
 description: "VoiceAccept — offline real-time Persian/English speech-to-text & global dictation (Wispr Flow style)"
 publish_to: 'none'
-version: 2.2.0+20
+version: 2.2.1+21
 
 environment:
   sdk: ^3.14.4

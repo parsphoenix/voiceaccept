@@ -398,10 +398,17 @@ class AppIconInline extends StatelessWidget {
 void showAppSnack(BuildContext context, String message, {bool error = false}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
+  final theme = Theme.of(context);
+  final scheme = theme.colorScheme;
+  final isDark = theme.brightness == Brightness.dark;
+  // v2.2.1: always pass an explicit background+text pair so a snack bar can
+  // never end up white-on-white in dark mode.
+  final surface = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+  final onSurface = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
   messenger.clearSnackBars();
   messenger.showSnackBar(SnackBar(
-    content: Text(message),
-    backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+    content: Text(message, style: TextStyle(color: error ? scheme.onError : onSurface)),
+    backgroundColor: error ? scheme.error : surface,
     duration: Duration(seconds: error ? 5 : 3),
   ));
 }

@@ -258,7 +258,17 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        contentTextStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        // v2.2.1: explicit high-contrast pairing. Before this, contentTextStyle
+        // had no colour, so in dark mode the ambient white text sat on
+        // Material's light inverseSurface (white on white). Dark mode now uses
+        // a crisp light surface with near-black text; light mode the reverse.
+        backgroundColor: isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A),
+        contentTextStyle: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        ),
+        actionTextColor: isDark ? const Color(0xFF1D4ED8) : const Color(0xFF7DD3FC),
         insetPadding: const EdgeInsets.fromLTRB(14, 0, 14, 84),
       ),
       dialogTheme: DialogThemeData(

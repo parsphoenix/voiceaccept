@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -14,7 +16,9 @@ import '../hf_hub/hf_url_parser.dart';
 import '../hf_hub/model_grouping.dart';
 import '../hf_hub/persian_support.dart';
 import '../inference/gguf_probe.dart';
+import '../inference/lombalo_bilingual.dart';
 import '../inference/memory_guard.dart';
+import '../inference/mixed_asr_pipeline.dart';
 import '../inference/model_advisor.dart';
 import '../inference/model_format_router.dart';
 import '../inference/pytorch_resolver.dart';
@@ -44,6 +48,147 @@ class _ModelHubScreenState extends ConsumerState<ModelHubScreen> {
   bool _persianSupportOnly = false;
   bool _didInitialSearch = false;
   int _tab = 0; // 0 = پک‌ها, 1 = نصب‌شده‌ها, 2 = جست‌وجو, 3 = آنلاین
+
+  // v2.2.1: dedicated Smart Mixed pair card state (fa.tzf + en-ru-uk.tzf).
+  static const String _smartMixedRepoId = 'TelegramMessenger/TinyASR';
+  bool _pairBusy = false;
+  bool _pairAutoPending = false;
+
+  InstalledModel? _pairJudge(List<InstalledModel> models) {
+    for (final m in models) {
+      if (MixedAsrCompanion.isJudgePackModel(m)) return m;
+    }
+    return null;
+  }
+
+  /// The companion found by the engine's own rule (en-ru-uk preferred, then
+  /// en-fa / any other English TinyASR pack).
+  InstalledModel? _pairCompanion(List<InstalledModel> models, InstalledModel? judge) {
+    final exact = _pairCompanionExact(models);
+    if (exact != null) return exact;
+    return MixedAsrCompanion.findCompanion(models, judgeModelId: judge?.id);
+  }
+
+  /// The preferred English companion `en-ru-uk.tzf` specifically.
+  InstalledModel? _pairCompanionExact(List<InstalledModel> models) {
+    for (final m in models) {
+      if (MixedAsrCompanion.packFileName(m.path) == MixedAsrCompanion.preferredCompanionFileName) return m;
+    }
+    return null;
+  }
+
+  bool _pairActive(List<InstalledModel> models, AppSettings settings) {
+    final judge = _pairJudge(models);
+    if (judge == null) return false;
+    return settings.selectedModelId == judge.id &&
+        settings.smartMixedEnabled &&
+        _pairCompanion(models, judge) != null;
+  }
+
+  /// v2.2.1: activates both packs in one tap — selects the fa.tzf judge,
+  /// enables Smart Mixed, turns Lombalo off if it was left on and switches to
+  /// the auto mixed language mode.
+  Future<bool> _activateSmartMixedPair() async {
+    final models = ref.read(modelsProvider);
+    final judge = _pairJudge(models);
+    final companion = _pairCompanion(models, judge);
+    if (judge == null || companion == null) return false;
+    if (ref.read(dictationProvider).isListening) {
+      if (mounted) showAppSnack(context, 'ابتدا ضبط فعلی را تمام کنید', error: true);
+      return false;
+    }
+    await ref.read(modelsProvider.notifier).select(judge);
+    await ref.read(settingsProvider.notifier).update((s) {
+      var next = s;
+      if (next.lombaloBilingualEnabled) next = LombaloBilingual.disable(next);
+      return next.copyWith(
+        selectedModelId: judge.id,
+        smartMixedEnabled: true,
+        languageMode: 'codeSwitch',
+      );
+    });
+    await ref.read(modelsProvider.notifier).load();
+    if (mounted) {
+      showAppSnack(context, 'دوزبانهٔ هوشمند فعال شد: ‎fa.tzf + ${companion.displayName}');
+    }
+    return true;
+  }
+
+  /// v2.2.1: one-tap download of whichever of the two pair packs is missing;
+  /// once both are installed the pair is activated automatically.
+  Future<void> _downloadSmartMixedPair() async {
+    if (_pairBusy) return;
+    final models = ref.read(modelsProvider);
+    final judge = _pairJudge(models);
+    final companionExact = _pairCompanionExact(models);
+    if (judge != null && companionExact != null) {
+      await _activateSmartMixedPair();
+      return;
+    }
+    setState(() => _pairBusy = true);
+    try {
+      final bundles = await _client.fetchBundles(_smartMixedRepoId);
+      ModelBundle? findBundle(String fileName) {
+        for (final b in bundles) {
+          if (p.basename(b.primaryFile) == fileName) return b;
+          if (b.files.any((f) => p.basename(f.path) == fileName)) return b;
+        }
+        return null;
+      }
+
+      final wanted = <ModelBundle>[];
+      if (judge == null) {
+        final b = findBundle('fa.tzf.gz');
+        if (b == null) throw Exception('فایل fa.tzf.gz در مخزن پیدا نشد');
+        wanted.add(b);
+      }
+      if (companionExact == null) {
+        final b = findBundle('en-ru-uk.tzf.gz');
+        if (b == null) throw Exception('فایل en-ru-uk.tzf.gz در مخزن پیدا نشد');
+        wanted.add(b);
+      }
+      if (wanted.isEmpty) return;
+      final notifier = ref.read(downloadsProvider.notifier);
+      for (final b in wanted) {
+        await notifier.enqueue(repoId: _smartMixedRepoId, bundle: b, revision: 'main');
+      }
+      _pairAutoPending = true;
+      if (mounted) {
+        showAppSnack(context, 'دانلود جفت دوزبانهٔ هوشمند آغاز شد — پس از پایان هر دو، خودکار فعال می‌شود');
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, 'دانلود جفت دوزبانه ناموفق بود: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _pairBusy = false);
+    }
+  }
+
+  /// Called from build: activates the pair as soon as both downloads finished.
+  void _maybeAutoActivatePair(List<InstalledModel> models, List<DownloadTask> downloads) {
+    if (!_pairAutoPending) return;
+    final judge = _pairJudge(models);
+    final companion = _pairCompanionExact(models);
+    if (judge != null && companion != null) {
+      _pairAutoPending = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_activateSmartMixedPair());
+      });
+      return;
+    }
+    final pairTasks = downloads.where((t) =>
+        t.repoId == _smartMixedRepoId &&
+        (t.bundle.primaryFile.endsWith('fa.tzf.gz') || t.bundle.primaryFile.endsWith('en-ru-uk.tzf.gz')));
+    final anyActive = pairTasks.any((t) => !t.isTerminal);
+    if (pairTasks.isNotEmpty && !anyActive) {
+      final failed = pairTasks.any((t) => t.state == DownloadState.failed);
+      _pairAutoPending = false;
+      if (failed) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) showAppSnack(context, 'دانلود یکی از پک‌های جفت کامل نشد؛ دوباره تلاش کنید', error: true);
+        });
+      }
+    }
+  }
 
   void _selectTab(int i) {
     if (i == _tab) return;
@@ -380,6 +525,7 @@ class _ModelHubScreenState extends ConsumerState<ModelHubScreen> {
     final downloads = ref.watch(downloadsProvider);
     final models = ref.watch(modelsProvider);
     final settings = ref.watch(settingsProvider);
+    _maybeAutoActivatePair(models, downloads);
     final activeDownloads = downloads.where((t) => !t.isTerminal || t.state == DownloadState.failed).toList();
 
     return Scaffold(
@@ -660,9 +806,15 @@ class _ModelHubScreenState extends ConsumerState<ModelHubScreen> {
     final scheme = Theme.of(context).colorScheme;
     final status = ref.watch(deviceStatusProvider);
     final rec = ModelAdvisor.recommend(totalRamMb: status.totalRamMb, cores: status.cores);
+    final models = ref.watch(modelsProvider);
+    final settings = ref.watch(settingsProvider);
+    final downloads = ref.watch(downloadsProvider);
     return ListView(
       padding: const EdgeInsets.fromLTRB(BentoSpace.page, 6, BentoSpace.page, 110),
       children: [
+        // v2.2.1: dedicated Smart Mixed pair card — at the very top.
+        _buildSmartMixedPairCard(models, settings, downloads),
+        const SizedBox(height: 8),
         BentoCard(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -721,6 +873,177 @@ class _ModelHubScreenState extends ConsumerState<ModelHubScreen> {
         ),
         for (final pack in curatedPacks.where((p) => p.section != 'tinyasr')) _buildCuratedCard(pack),
       ],
+    );
+  }
+
+  /// v2.2.1: the dedicated highlighted «جفت دوزبانهٔ هوشمند» card — both packs
+  /// side by side (stacked on narrow screens), one-tap download of whichever
+  /// is missing and one-tap activation («فعال‌سازی با هم»).
+  Widget _buildSmartMixedPairCard(
+      List<InstalledModel> models, AppSettings settings, List<DownloadTask> downloads) {
+    final scheme = Theme.of(context).colorScheme;
+    final judgePack = curatedPacks.firstWhere((p) => p.id == 'tinyasr-fa-tzf');
+    final companionPack = curatedPacks.firstWhere((p) => p.id == 'tinyasr-en-ru-uk-tzf');
+    final judge = _pairJudge(models);
+    final companionExact = _pairCompanionExact(models);
+    final active = _pairActive(models, settings);
+    final bothInstalled = judge != null && companionExact != null;
+
+    DownloadTask? taskFor(String fileName) {
+      for (final t in downloads) {
+        if (t.repoId != _smartMixedRepoId) continue;
+        if (t.bundle.primaryFile.endsWith(fileName)) return t;
+      }
+      return null;
+    }
+
+    Widget packRow({
+      required CuratedPack pack,
+      required String roleFa,
+      required bool installed,
+      required DownloadTask? task,
+      required String fileSuffix,
+    }) {
+      final downloading = task != null && !task.isTerminal;
+      final pct = task == null || task.totalBytes <= 0 ? 0 : (task.progress * 100).round();
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+        decoration: BoxDecoration(
+          color: scheme.primary.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
+        ),
+        child: Row(
+          children: [
+            AppIconInline(installed ? 'check' : 'download', color: installed ? AppAccent.teal : AppAccent.sky),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    pack.fileName,
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  Text(roleFa,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.3, color: scheme.onSurfaceVariant, height: 1.4)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            if (installed)
+              const MiniTag('نصب است', AppAccent.teal, icon: 'check', strong: true)
+            else if (downloading)
+              MiniTag('${Fmt.persianDigits(pct.toString())}٪', AppAccent.sky)
+            else ...[
+              MiniTag('~${Fmt.persianDigits(pack.approxSizeMb.round().toString())} MB', AppAccent.sky),
+              const SizedBox(width: 4),
+              TonalPillButton(
+                key: ValueKey('smart-mixed-row-download-$fileSuffix'),
+                label: 'دریافت',
+                icon: 'download',
+                onPressed: () => _downloadCurated(pack),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    final judgeRow = packRow(
+      pack: judgePack,
+      roleFa: 'قاضی خط — فارسی + انگلیسی ترکیبی',
+      installed: judge != null,
+      task: taskFor('fa.tzf.gz'),
+      fileSuffix: 'fa',
+    );
+    final companionRow = packRow(
+      pack: companionPack,
+      roleFa: 'گوش دوم انگلیسی — en + ru + uk',
+      installed: companionExact != null,
+      task: taskFor('en-ru-uk.tzf.gz'),
+      fileSuffix: 'en',
+    );
+
+    return BentoCard(
+      key: const ValueKey('smart-mixed-pair-card'),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const AppIconInline('sparkles', color: AppAccent.teal),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'جفت دوزبانهٔ هوشمند: ‎fa.tzf + ‎en-ru-uk.tzf',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800, fontSize: 13.2),
+                ),
+              ),
+              if (active)
+                const MiniTag('هر دو فعال', AppAccent.teal, icon: 'check', strong: true)
+              else
+                const MiniTag('~۶۶ MB', AppAccent.sky, icon: 'download'),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            'فارسی را فارسی و واژه‌های انگلیسی — حتی یک کلمهٔ انگلیسی وسط جملهٔ فارسی — را لاتین می‌نویسد. '
+            'هر دو پک با یک لمس با هم دانلود و با هم فعال می‌شوند؛ ‎fa.tzf قاضی خط است و ‎en-ru-uk.tzf گوش دوم انگلیسی.',
+            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant, height: 1.55),
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(builder: (context, c) {
+            if (c.maxWidth >= 520) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: judgeRow),
+                  const SizedBox(width: 8),
+                  Expanded(child: companionRow),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [judgeRow, const SizedBox(height: 6), companionRow],
+            );
+          }),
+          const SizedBox(height: 9),
+          if (active)
+            TonalPillButton(
+              key: const ValueKey('smart-mixed-active-state'),
+              label: 'هر دو فعال — دیکتهٔ فارسی + انگلیسی لاتین',
+              icon: 'check',
+              color: AppAccent.teal,
+              expanded: true,
+              onPressed: () => _activateSmartMixedPair(),
+            )
+          else
+            FilledButton.icon(
+              key: ValueKey(bothInstalled ? 'smart-mixed-activate-button' : 'smart-mixed-download-button'),
+              onPressed: _pairBusy
+                  ? null
+                  : (bothInstalled ? () => _activateSmartMixedPair() : _downloadSmartMixedPair),
+              icon: _pairBusy
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.download_rounded, size: 17),
+              label: Text(
+                bothInstalled
+                    ? 'فعال‌سازی با هم (‎fa.tzf + ‎en-ru-uk)'
+                    : 'دانلود هر دو با هم (~۶۶ MB)',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+        ],
+      ),
     );
   }
 

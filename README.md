@@ -9,14 +9,14 @@
 
 <p align="center">
   <a href="https://github.com/parsphoenix/voiceaccept/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/parsphoenix/voiceaccept?label=release&color=0EA5E9"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-2.2.0%2B20-22C55E">
+  <img alt="Version" src="https://img.shields.io/badge/version-2.2.1%2B21-22C55E">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%207%2B%20%7C%20Windows%20%7C%20Linux-0EA5E9">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50.4-02569B?logo=flutter&logoColor=white">
   <img alt="Dart" src="https://img.shields.io/badge/Dart-3.14.4-0175C2?logo=dart&logoColor=white">
 </p>
 
 <p align="center">
-  <a href="https://github.com/parsphoenix/voiceaccept/releases/tag/v2.2.0"><b>⬇️ دانلود v2.2.0</b></a> ·
+  <a href="https://github.com/parsphoenix/voiceaccept/releases/tag/v2.2.1"><b>⬇️ دانلود v2.2.1</b></a> ·
   <a href="https://github.com/parsphoenix/voiceaccept/releases">ریلیزها</a> ·
   <a href="#-ساخت-از-سورس">ساخت از سورس</a> ·
   <a href="#-مجوزها-و-اعتبارها">مجوزها</a>
@@ -32,13 +32,25 @@
 
 - 🎙️ **دیکته در همه‌جا:** کیبورد اختصاصی IME و حباب شناور روی اندروید؛ کپسول شناور، هات‌کیف سراسری و تایپ مستقیم در کادر فعال روی ویندوز/لینوکس.
 - 🧠 **موتورهای آفلاین متنوع:** TinyASR سریع (‎`.tzf`/‎`.tzf.gz`)، پک رسمی **‎`fa.tzf`** (فارسی + انگلیسی ترکیبی) با همراه اختیاری **‎`en-ru-uk.tzf`**، مدل دقیق فارسی **Lombalo**، Whisper (whisper.cpp، GGML/GGUF) و audio.cpp (GGUF خانوادهٔ TinyASR).
-- 🇮🇷🇬🇧 **دوزبانگی واقعی:** **حالت دوزبانهٔ هوشمند** روی پک ‎`fa.tzf` (قاضی خط + `tinylid` + «گوش دوم» انگلیسی ‎`en-ru-uk.tzf` + پر کردن شکاف‌ها)، حالت خودکار ترکیبی و بازیابی اصطلاحات انگلیسی داخل جملهٔ فارسی. با **حالت دوزبانهٔ Lombalo** (تک‌کلید در صفحهٔ اول) اصطلاحات انگلیسی فعال واژه‌نامه به‌عنوان context bias به مدل Lombalo داده می‌شوند تا داخل متن فارسی لاتین بمانند.
+- 🇮🇷🇬🇧 **دوزبانگی واقعی:** **حالت دوزبانهٔ هوشمند** روی پک ‎`fa.tzf` (قاضی خط + `tinylid` + «گوش دوم» انگلیسی ‎`en-ru-uk.tzf` + پر کردن شکاف‌ها)، حالت خودکار ترکیبی و بازیابی اصطلاحات انگلیسی داخل جملهٔ فارسی. با **مدل Lombalo** (`lombalo/persian-lombalo`) اصطلاحات انگلیسی فعال واژه‌نامه به‌عنوان context bias به مدل Lombalo داده می‌شوند تا داخل متن فارسی لاتین بمانند.
 - 📚 **مدیریت فایلی واژه‌نامه:** فایل‌های `.txt` / `.csv` / `.tsv` / `.json` را یک‌بار وارد کنید؛ قواعد در SQLite و پشت پرده ذخیره می‌شوند و هر فایل در UI یک کارت جمع‌وجور با کلید خاموش/روشن و حذف دارد.
 - 📈 **موج واقعی میکروفن:** نوار موج بر پایهٔ RMS واقعی (dBFS) در استودیو، حالت تمرکز، کپسول شناور و کیبورد.
 - ⚡ **دو حالت ضبط:** «استریمینگ» (متن موقت همان‌لحظه) و «زنده» (نمایش متن کامل پس از توقف) در کنار حالت «فایل» برای رونویسی فایل صوتی.
 - 🗂️ **تاریخچهٔ حرفه‌ای:** پوشه‌های رنگی، سنجاق، نشانک روی موج، جست‌وجوی SQL، عنوان قابل‌ویرایش، پخش صوتی و کارائوکه.
 - 🗂️ **تنظیمات تب‌بندی‌شده:** پنج تب جمع‌وجور — عمومی، مدل و موتور، دستگاه و حباب، حریم خصوصی، درباره — روی گوشی و پنجرهٔ دسکتاپ.
 - 🔐 **حریم خصوصی:** رونویسی آفلاین روی خود دستگاه انجام می‌شود؛ کلیدهای ابری رمزنگاری‌شده ذخیره می‌شوند و پشتیبان‌گیری اختیاری با رمزگذاری AES است.
+
+## 🆕 تازه در نسخهٔ <span dir="ltr">2.2.1 (build 21)</span>
+
+- **رفع مشکل «کلمات انگلیسی نوشته نمی‌شوند» در دوزبانهٔ هوشمند:**
+  - پر کردن حفره‌های انگلیسی مقاوم‌تر شد: اگر «گوش دوم» انگلیسی (`en-ru-uk.tzf`) روی یک حفرهٔ کوتاه خروجی خالی بدهد، ابتدا برش کمی کوتاه‌تر دوباره امتحان می‌شود و در صورت خالی ماندن، خودِ قاضی خط `fa.tzf` آن حفره را می‌خواند و فقط واژه‌های لاتین‌اش نگه داشته می‌شود؛ حتی بدون نصب `en-ru-uk.tzf` هم واژه‌های انگلیسیِ داخل جملهٔ فارسی با خود `fa.tzf` پر می‌شوند.
+  - پاس دقیق خط لوله با حداقل ۴ پرتو (`DEFAULT_BEAM` در TinyASR، مثل Dictagram) اجرا می‌شود؛ wrapperهای JNI و دسکتاپ مقدار `beam<=0` را به پیش‌فرض ۴ تبدیل می‌کنند و مثل Dictagram ۰٫۴ ثانیه سکوت انتهایی قبل از `finish` می‌فرستند تا آخرین واژه بریده نشود.
+  - اتصال **tinylid** (تشخیص زبان و VAD سیلیرو) به موتور TinyASR دسکتاپ (`va_tinylid_init / detect / speech_ms`) در همان گردش‌کار CI؛ در نبودش همان مسیر قبلی (نسبت خط + VAD انرژی‌محور) کار می‌کند.
+  - انتخاب هر مدل غیرلومبالو (از جمله `fa.tzf`) حالت لومبالوی روشن را خودکار خاموش می‌کند و پرچم کهنهٔ آن دیگر `smartMixed` را غیرفعال نمی‌کند.
+- **کارت اختصاصی «جفت دوزبانهٔ هوشمند» در بالای مرکز مدل:** هر دو پک `fa.tzf` (قاضی خط) و `en-ru-uk.tzf` (گوش دوم انگلیسی) کنار هم (در عرض کم زیر هم)، با وضعیت نصب هر کدام، **دانلود هر دو با یک لمس** (فقط پک‌های نصب‌نشده) و **«فعال‌سازی با هم»**: انتخاب `fa.tzf`، روشن‌کردن `smartMixedEnabled`، خاموش‌کردن لومبالو و تنظیم حالت زبان روی «خودکار (ترکیبی)». بعد از پایان دانلود هر دو، جفت خودکار فعال می‌شود و نشان «هر دو فعال» نمایش داده می‌شود.
+- **صفحهٔ اول تمیزتر:** چیپ «لومبالو دوزبانه» و بنر فعال‌بودنش از صفحهٔ اول حذف شد (مدل Lombalo مثل بقیهٔ مدل‌ها از مرکز مدل قابل انتخاب است) و دکمهٔ اشتراک‌گذاری از نوار بالای صفحهٔ اول برداشته شد؛ اشتراک‌گذاری همچنان از منوی متن/ابزارها در دسترس است.
+- **اعلان‌های خوانا (رفع سفید روی سفید):** `snackBarTheme` رنگ متن و پس‌زمینهٔ صریح گرفت — در تم تیره پس‌زمینهٔ روشن با متن سرمه‌ای `#0F172A` (همانند درخواست) و در تم روشن پس‌زمینهٔ تیره با متن روشن؛ اعلان‌های خطا هم جفت پرکنتراست `error / onError` خودشان را می‌گیرند.
+- **نسخه:** <span dir="ltr">2.2.1+21</span>.
 
 ## 🆕 تازه در نسخهٔ <span dir="ltr">2.2.0 (build 20)</span>
 
@@ -53,14 +65,14 @@
 
 ## 📦 دانلود و نصب
 
-آخرین نسخه: **[v2.2.0 (build 20)](https://github.com/parsphoenix/voiceaccept/releases/tag/v2.2.0)**
+آخرین نسخه: **[v2.2.1 (build 21)](https://github.com/parsphoenix/voiceaccept/releases/tag/v2.2.1)**
 
 | فایل | پلتفرم | توضیح |
 |---|---|---|
-| [`VoiceAccept-v2.2.0-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.2.0/VoiceAccept-v2.2.0-release.apk) | Android (arm64-v8a + armeabi-v7a) | minSdk 24 · targetSdk 34 · compileSdk 36 · امضای v1+v2+v3 |
-| [`VoiceAccept-v2.2.0-windows-x64-Setup.exe`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.2.0/VoiceAccept-v2.2.0-windows-x64-Setup.exe) | Windows 10+ x64 | نصب‌کنندهٔ کم‌حجم per-user (Inno Setup، بدون Admin/UAC) در `%LOCALAPPDATA%\Programs\VoiceAccept` + میان‌بر دسکتاپ و Start Menu |
-| [`VoiceAccept-v2.2.0-windows-x64.zip`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.2.0/VoiceAccept-v2.2.0-windows-x64.zip) | Windows 10+ x64 | نسخهٔ پرتابل کم‌حجم (بدون `ffmpeg`) |
-| [`VoiceAccept-v2.2.0-linux-x64.tar.gz`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.2.0/VoiceAccept-v2.2.0-linux-x64.tar.gz) | Linux x64 | بستهٔ کم‌حجم (بدون `ffmpeg`) |
+| [`VoiceAccept-v2.2.1-release.apk`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.2.1/VoiceAccept-v2.2.1-release.apk) | Android (arm64-v8a + armeabi-v7a) | minSdk 24 · targetSdk 34 · compileSdk 36 · امضای v1+v2+v3 |
+| [`VoiceAccept-v2.2.1-windows-x64-Setup.exe`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.2.1/VoiceAccept-v2.2.1-windows-x64-Setup.exe) | Windows 10+ x64 | نصب‌کنندهٔ کم‌حجم per-user (Inno Setup، بدون Admin/UAC) در `%LOCALAPPDATA%\Programs\VoiceAccept` + میان‌بر دسکتاپ و Start Menu |
+| [`VoiceAccept-v2.2.1-windows-x64.zip`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.2.1/VoiceAccept-v2.2.1-windows-x64.zip) | Windows 10+ x64 | نسخهٔ پرتابل کم‌حجم (بدون `ffmpeg`) |
+| [`VoiceAccept-v2.2.1-linux-x64.tar.gz`](https://github.com/parsphoenix/voiceaccept/releases/download/v2.2.1/VoiceAccept-v2.2.1-linux-x64.tar.gz) | Linux x64 | بستهٔ کم‌حجم (بدون `ffmpeg`) |
 | `SHA256SUMS.txt` | — | هش SHA-256 هر چهار فایل |
 
 **نصب اندروید:** فایل APK را روی اندروید ۷ به بالا باز کنید و اجازهٔ نصب از منابع ناشناس را بدهید. APK با کلید debug قالب Flutter امضا شده و برای نصب مستقیم (sideload) مناسب است؛ برای انتشار در Google Play باید با کلید release خودتان امضا شود. نصب بر پایهٔ `minSdk 24`، `targetSdk 34`، `extractNativeLibs=true` و بدون هیچ ارجاع Accessibility است تا روی Android 14–17 از جمله HyperOS نصب شود.
@@ -73,19 +85,17 @@
 
 **نصب لینوکس:** بسته را باز کنید و `voiceaccept` را اجرا کنید. برای ضبط زندهٔ میکروفن به `arecord` (بستهٔ `alsa-utils`) یا `ffmpeg` نیاز است؛ دیکود فایل‌های غیر WAV و پخش تاریخچه هم با `ffmpeg`/`ffplay` سیستمی انجام می‌شود (اختیاری).
 
-## 🎯 حالت دوزبانهٔ Lombalo
+## 🎯 مدل و حالت Lombalo
 
-1. از تب **مدل‌ها** ← بخش TinyASR، پک **«لومبالو — فارسی دقیق»** (`lombalo/persian-lombalo`, فایل `en-fa.tzf`) را دانلود کنید.
-2. در صفحهٔ اول چیپ **«لومبالو دوزبانه»** را روشن کنید.
-3. VoiceAccept خودکار مدل Lombalo را انتخاب می‌کند و تنظیمات تست‌شده را اعمال می‌کند: `tinyasr`، زبان `fa`، `beam=4`، `context score=5.0` و ارسال اصطلاحات انگلیسی از پک‌های فعال و منابع روشن واژه‌نامه (یا فهرست داخلی اصطلاحات رایج در صورت نداشتن منبع) به `tinyasr_file_set_context` / `tinyasr_session_set_context`. `tinylid` در این نشست خاموش می‌شود.
-4. با خاموش‌کردن چیپ، مدل، حالت زبان، `beam`، تنظیم `tinylid` و `context score` قبلی بازیابی می‌شوند.
+1. از تب **مدل‌ها** ← بخش TinyASR، پک **«لومبالو — فارسی دقیق»** (`lombalo/persian-lombalo`, فایل `en-fa.tzf`) را دانلود و مثل بقیهٔ مدل‌ها انتخاب کنید.
+2. از نسخهٔ 2.2.1 چیپ تک‌کلیدی «لومبالو دوزبانه» از صفحهٔ اول برداشته شد و حالت هوشمند (`fa.tzf` + گوش دوم) مسیر پیشنهادی برای دوزبانه است. هستهٔ حالت Lombalo (ذخیره/بازیابی تنظیمات تست‌شده: `tinyasr`، زبان `fa`، `beam=4`، `context score=5.0` و context bias اصطلاحات انگلیسی) در برنامه دست‌نخورده مانده و انتخاب هر مدل دیگر آن را خودکار خاموش می‌کند.
 
 ## 🎯 حالت دوزبانهٔ هوشمند (‎fa.tzf)
 
-1. از تب **مدل‌ها** ← بخش TinyASR (صدر فهرست)، پک **«TinyASR فارسی + انگلیسی ترکیبی — پیشنهادی»** (`TelegramMessenger/TinyASR`, فایل `fa.tzf.gz`) را دانلود کنید. برای دقت بیشتر جمله‌های انگلیسی، پک همراه **«TinyASR انگلیسی همراه — en-ru-uk»** (`en-ru-uk.tzf.gz`) را هم کنار آن نصب کنید (اختیاری).
-2. در **تنظیمات ← تب «مدل و موتور»** کارت **«دوزبانهٔ هوشمند فارسی + انگلیسی (‎fa.tzf)»** وضعیت را نشان می‌دهد: پک قاضی ✓، پک همراه ✓/نصب‌نشده، وضعیت فعال. کلید `smartMixedEnabled` پیش‌فرض روشن است.
-3. وقتی مدل انتخاب‌شده `fa.tzf` باشد و حالت Lombalo خاموش باشد، هر جملهٔ نهایی با خط لولهٔ هوشمند رونویسی می‌شود: Candidate زبان با `tinylid` ≥ 0.90 یا زبان سوم، در غیر این صورت دیکود با قاضی `fa.tzf` و تصمیم با نسبت حروف لاتین (`latinShare < 0.5` → فارسی)؛ شکاف‌های کوتاه با «گوش دوم» انگلیسی پر می‌شوند و بخش‌های جاافتادهٔ بلند دوباره خوانده می‌شوند.
-4. **نکته:** کتابخانهٔ TinyASR فعلی امتیاز اطمینان (`confidence`) را در C API نمی‌دهد؛ پس شرط اختلاف اطمینان در `englishAfterAll` در نبودش نادیده گرفته می‌شود و شرط نسبت حروف باقی می‌ماند. در دسکتاپ این نسخه اتصال tinylid به کتابخانهٔ FFI اضافه نشده و تصمیم زبان با نسبت خط قاضی و VAD انرژی‌محور گرفته می‌شود.
+1. در **مرکز مدل ← تب «پک‌ها»**، کارت بالای صفحه **«جفت دوزبانهٔ هوشمند: ‎fa.tzf + ‎en-ru-uk.tzf»** هر دو پک را با هم نشان می‌دهد: با یک لمس **«دانلود هر دو با هم»** فقط پک‌های نصب‌نشده دانلود می‌شوند و پس از پایان هر دو، جفت خودکار فعال می‌شود. (هر پک را می‌توان جدا هم دانلود کرد؛ `fa.tzf` قاضی خط و `en-ru-uk.tzf` گوش دوم انگلیسی اختیاری است.)
+2. با **«فعال‌سازی با هم»** مدل `fa.tzf` انتخاب، `smartMixedEnabled` روشن، حالت Lombalo خاموش و حالت زبان روی «خودکار (ترکیبی)» گذاشته می‌شود؛ نشان «هر دو فعال» نمایش داده می‌شود. در **تنظیمات ← تب «مدل و موتور»** هم کارت **«دوزبانهٔ هوشمند فارسی + انگلیسی (‎fa.tzf)»** وضعیت پک قاضی/همراه/فعال را نشان می‌دهد.
+3. وقتی مدل انتخاب‌شده `fa.tzf` باشد، هر جملهٔ نهایی با خط لولهٔ هوشمند رونویسی می‌شود: تشخیص زبان با `tinylid` ≥ 0.90 یا زبان سوم، در غیر این صورت دیکود با قاضی `fa.tzf` و تصمیم با نسبت حروف لاتین (`latinShare < 0.5` → فارسی)؛ شکاف‌های کوتاه با «گوش دوم» انگلیسی پر می‌شوند (و اگر گوش دوم خالی برگردد، خود قاضی `fa.tzf` واژه‌های لاتین را برمی‌گرداند) و بخش‌های جاافتادهٔ بلند دوباره خوانده می‌شوند. پاس دقیق با `beam=4` و ۰٫۴ ثانیه سکوت انتهایی اجرا می‌شود.
+4. **نکته:** کتابخانهٔ TinyASR فعلی امتیاز اطمینان (`confidence`) را در C API نمی‌دهد؛ پس شرط اختلاف اطمینان در `englishAfterAll` در نبودش نادیده گرفته می‌شود و شرط نسبت حروف باقی می‌ماند. در دسکتاپ 2.2.1 اتصال tinylid به کتابخانهٔ FFI اضافه شده و در نبود `tinylid.bin` تصمیم زبان با نسبت خط قاضی و VAD انرژی‌محور گرفته می‌شود.
 
 ## 📚 واژه‌نامهٔ فایلی
 
@@ -148,7 +158,7 @@ flutter config --enable-windows-desktop && flutter pub get && flutter build wind
 
 ## English summary
 
-**VoiceAccept** is a fast, private Persian/English dictation app for Android 7+, Windows 10+ (x64) and Linux x64. It runs fully offline ASR engines (TinyASR `.tzf`, whisper.cpp GGML/GGUF, audio.cpp GGUF) and optionally cloud providers with your own API key. Version **2.2.0 (build 20)** adds the Dictagram-style **Smart Mixed Persian + English** pipeline on the official `fa.tzf` judge pack (script-ratio language choice, tinylid detection, optional `en-ru-uk.tzf` English companion as second ear, gap filling and mid-sentence language switches), makes `fa.tzf` the primary onboarding recommendation and the very first Model Hub entry, and reorganizes Settings into five compact tabs (General, Model & Engine, Device & Bubble, Privacy, About). Previous releases (v2.1.1, v2.1.0, v2.0.3) remain available.
+**VoiceAccept** is a fast, private Persian/English dictation app for Android 7+, Windows 10+ (x64) and Linux x64. It runs fully offline ASR engines (TinyASR `.tzf`, whisper.cpp GGML/GGUF, audio.cpp GGUF) and optionally cloud providers with your own API key. Version **2.2.1 (build 21)** fixes English words being dropped in the Smart Mixed Persian + English mode (robust second-ear hole filling with a trimmed-slice retry and a `fa.tzf` judge fallback that recovers Latin words even without the `en-ru-uk.tzf` companion; accurate passes now use 4 beams with 0.4 s trailing silence like Dictagram; desktop `tinylid` bindings added), adds a dedicated top-of-Model-Hub **Smart Mixed pair card** (`fa.tzf` + `en-ru-uk.tzf`) with one-tap download and one-tap activation (selects `fa.tzf`, enables Smart Mixed, turns Lombalo off), removes the Lombalo chip and the share button from the home screen, and fixes white-on-white SnackBar contrast (light surface with dark `#0F172A` text in dark mode, dark surface with light text in light mode). Previous releases (v2.2.0, v2.1.1, v2.1.0, v2.0.3) remain available.
 
 ## License
 

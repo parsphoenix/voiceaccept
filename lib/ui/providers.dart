@@ -295,8 +295,20 @@ class ModelsNotifier extends Notifier<List<InstalledModel>> {
   }
 
   Future<void> select(InstalledModel model) async {
-    await ref.read(modelRepositoryProvider).setSelected(model.id);
-    await ref.read(settingsProvider.notifier).update((s) => s.copyWith(selectedModelId: model.id));
+    try {
+      await ref.read(modelRepositoryProvider).setSelected(model.id);
+    } catch (_) {
+      // persistence failure must never block selecting a model
+    }
+    if (ref.read(settingsProvider).lombaloBilingualEnabled && !LombaloBilingual.isLombaloModel(model)) {
+      // v2.2.1: selecting any other model turns the one-tap Lombalo mode off
+      // (restores the previous language/beam/context) and selects [model], so a
+      // stale flag can never disable the Smart Mixed fa.tzf pipeline.
+      await ref.read(settingsProvider.notifier).update(
+          (s) => LombaloBilingual.disable(s).copyWith(selectedModelId: model.id));
+    } else {
+      await ref.read(settingsProvider.notifier).update((s) => s.copyWith(selectedModelId: model.id));
+    }
     await load();
     if (model.runtime != 'cloud') {
       await ref.read(settingsProvider.notifier).update((s) => s.copyWith(lastOfflineModelId: model.id));
@@ -1180,7 +1192,8 @@ class DictationController extends Notifier<DictationState> {
     final settings = ref.read(settingsProvider);
     // v2.1.1: Lombalo bilingual mode always decodes with Persian (`fa`) —
     // never `en` and never the tinylid auto-switch path.
-    final effectiveLanguage = settings.lombaloBilingualEnabled ? LombaloBilingual.language : language;
+    // v2.2.1: only while its own Lombalo model is the selected one.
+    final effectiveLanguage = _lombaloActiveFor(settings) ? LombaloBilingual.language : language;
     final model = _sessionFallbackModel ?? _sessionModel ?? _selectedModel(settings);
     if (model == null) throw AppException('هیچ مدلی انتخاب نشده است');
     // v1.6.0: optional light denoiser for noisy environments before ASR.
@@ -1259,8 +1272,18 @@ class DictationController extends Notifier<DictationState> {
     return s.threads.clamp(1, limit > 0 ? limit : 1);
   }
 
+  /// v2.2.1: Lombalo mode is only active while its own model is selected; a
+  /// stale `lombaloBilingualEnabled` flag must never disable the Smart Mixed
+  /// `fa.tzf` pipeline.
+  bool _lombaloActiveFor(AppSettings s) {
+    if (!s.lombaloBilingualEnabled) return false;
+    final selected = _selectedModel(s);
+    if (selected == null) return true;
+    return !MixedAsrCompanion.appliesTo(selected);
+  }
+
   EngineConfig _engineConfig(AppSettings s, {bool live = false}) {
-    final lombalo = s.lombaloBilingualEnabled;
+    final lombalo = _lombaloActiveFor(s);
     // v2.2.0: Smart Mixed Persian + English applies when the official fa.tzf
     // judge pack is the selected TinyASR model (and the Lombalo mode is off).
     final selected = _selectedModel(s);

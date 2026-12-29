@@ -16,7 +16,7 @@ export GRADLE_USER_HOME=/workspace/android-build/gradle-home
 export TMPDIR=/workspace/tmp/flutter_tmp
 mkdir -p "$TMPDIR"
 
-VERSION=2.2.0
+VERSION=2.2.1
 OUT=/workspace/downloads/VoiceAccept-v${VERSION}-release.apk
 BT=/workspace/android-build/sdk/build-tools/36.0.0
 READELF=/workspace/android-build/sdk/ndk/26.3.11579264/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf

@@ -61,9 +61,9 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 //
 
 // v2.1.0: complete, specific PE version metadata (reduces generic-template
-// AV heuristics). FILEVERSION / PRODUCTVERSION must match pubspec 2.2.0+20.
-#define VERSION_AS_NUMBER 2,2,0,20
-#define VERSION_AS_STRING "2.2.0"
+// AV heuristics). FILEVERSION / PRODUCTVERSION must match pubspec 2.2.1+21.
+#define VERSION_AS_NUMBER 2,2,1,21
+#define VERSION_AS_STRING "2.2.1"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION VERSION_AS_NUMBER
