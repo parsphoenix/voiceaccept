@@ -44,10 +44,10 @@
 | فایل | پلتفرم | حجم | SHA-256 |
 |---|---|---|---|
 | `VoiceAccept-v2.2.0-release.apk` | Android (arm64-v8a + armeabi-v7a) | ۳۳٫۴۲ مگابایت (33,423,630 بایت) | `e6e9ffa6e2cdb61b024367ceb3be1436427b398029c7674152bd6f5363f37c8f` |
-| `VoiceAccept-v2.2.0-windows-x64-Setup.exe` | Windows 10+ x64 | _پس از ساخت CI_ | _پس از ساخت CI_ |
-| `VoiceAccept-v2.2.0-windows-x64.zip` | Windows 10+ x64 | _پس از ساخت CI_ | _پس از ساخت CI_ |
-| `VoiceAccept-v2.2.0-linux-x64.tar.gz` | Linux x64 | _پس از ساخت CI_ | _پس از ساخت CI_ |
-| `SHA256SUMS.txt` | — | _پس از ساخت CI_ | _پس از ساخت CI_ |
+| `VoiceAccept-v2.2.0-windows-x64-Setup.exe` | Windows 10+ x64 | ۲۱٫۵۳ مگابایت (21,526,514 بایت) | `c69eadde4f351d86a917b66bc8cbef86f17602c7354bdf8ac32ffba0ceab9c9f` |
+| `VoiceAccept-v2.2.0-windows-x64.zip` | Windows 10+ x64 | ۲۵٫۷۲ مگابایت (25,716,816 بایت) | `d8f9972e9fc8358521023caf7a59caa827e680e45e1240be1d141259c3e3cb6c` |
+| `VoiceAccept-v2.2.0-linux-x64.tar.gz` | Linux x64 | ۲۳٫۵۴ مگابایت (23,544,685 بایت) | `b945bf142153d87efc00e9c619ba3a1be664c36910fecf0f4170db91ba8204fa` |
+| `SHA256SUMS.txt` | — | ۴۰۷ بایت | `584225cf7e8a15aaca9a4269e108a3302f41abdf69281347232088e49341f32b` |
 
 - APK: `minSdk 24` · `targetSdk 34` · `compileSdk 36` · `extractNativeLibs=true` · امضای `v1+v2+v3` با همان کلید (`6c44ef48…be4e`) · بدون سرویس Accessibility.
 - بسته‌های دسکتاپ کم‌حجم‌اند (بدون `ffmpeg`، x86-64 بدون AVX/AVX2)؛ `Setup.exe` نصب‌کنندهٔ per-user بدون Admin/UAC است.
@@ -57,8 +57,9 @@
 - `flutter analyze --no-fatal-infos`: بدون خطا و هشدار.
 - `flutter test`: همهٔ تست‌ها سبز (۶۰۴ تست) شامل تست‌های جدید خط لولهٔ <span dir="ltr">`mixed_asr_pipeline`</span> (۳۱ تست)، ترتیب مرکز مدل، پیشنهاد راه‌اندازی اولیه، تنظیمات تب‌بندی‌شده و نسخه.
 - APK واقعی <span dir="ltr">2.2.0+20</span> ساخته و بررسی شد: `versionCode=20`، امضای یکسان `6c44ef48…be4e`، وجود نماد `Java_…_nativeLidSpeechMs` در هر دو ABI و نبود Accessibility در مانیفست.
-- بیلدهای ویندوز و لینوکس در GitHub Actions (گردش‌کار Build Desktop v4) ساخته و SHA-256 همهٔ فایل‌ها تأیید شد.
-- اجرای واقعی زمان‌بند روی دستگاه ویندوز/اندروید در این محیط (لینوکس بدون سر و بدون دستگاه) انجام نشد.
+- بیلدهای ویندوز و لینوکس در GitHub Actions (گردش‌کار Build Desktop v4، اجرای موفق `52627143113`، هر دو جاب Linux و Windows سبز) ساخته شدند؛ هر پنج فایل با HTTP 200 دانلود و SHA-256 آن‌ها با `SHA256SUMS.txt` و digest ریلیز تطبیق کامل داشت.
+- بستهٔ لینوکس و ZIP ویندوز بدون `ffmpeg` هستند و هر دو شامل `libvoicewhisper`/`voicewhisper`، `voicetinyasr` و `voiceaudiocpp`؛ `data/app.so` نسخهٔ دسکتاپ (ویندوز و لینوکس) شامل خط لولهٔ `MixedAsrPipeline` و `fa.tzf` است و `version.json` نسخهٔ لینوکس `2.2.0 / build 20` را گزارش می‌کند.
+- اجرای واقعی زمان‌بند روی دستگاه ویندوز/اندروید در این محیط (لینوکس بدون سر و بدون دستگاه) انجام نشد؛ فقط ساخت، بررسی محتوای باینری، تست‌های واحد/ویجت و SHA-256 تأیید شد.
 
 </div>
 
