@@ -702,4 +702,22 @@ Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeLidDetectJson(
     return utf8ToJstring(env, out);
 }
 
+// v2.2.0: milliseconds of speech the bundled Silero VAD hears inside `samples`
+// (tinylid_speech copies the kept stretches end to end; k / 16 = ms at 16 kHz).
+JNIEXPORT jint JNICALL
+Java_com_parsgrand_voiceaccept_TinyAsrNative_nativeLidSpeechMs(
+        JNIEnv *env, jclass /*clazz*/, jlong handle, jfloatArray samples_array) {
+    if (handle == 0 || samples_array == nullptr) return 0;
+    auto *m = reinterpret_cast<const TinylidModel *>(static_cast<intptr_t>(handle));
+    const jsize n_samples = env->GetArrayLength(samples_array);
+    if (n_samples <= 0) return 0;
+    jfloat *samples = env->GetFloatArrayElements(samples_array, nullptr);
+    if (samples == nullptr) return 0;
+    std::vector<float> speech(static_cast<size_t>(n_samples));
+    const int64_t k = tinylid_speech(m, samples, static_cast<size_t>(n_samples), speech.data());
+    env->ReleaseFloatArrayElements(samples_array, samples, JNI_ABORT);
+    if (k <= 0) return 0;
+    return static_cast<jint>((k * 1000) / 16000);
+}
+
 }  // extern "C"

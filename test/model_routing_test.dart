@@ -128,8 +128,15 @@ void main() {
   group('Curated TinyASR packs and repository grouping', () {
     test('catalog includes the TinyASR packs (incl. Lombalo Persian) with real repos/files', () {
       final tiny = curatedPacks.where((p) => p.section == 'tinyasr').toList();
-      // v1.5.0 added the Lombalo Persian fine-tune (lombalo/persian-lombalo).
-      expect(tiny.length, 4);
+      // v1.5.0 added the Lombalo Persian fine-tune (lombalo/persian-lombalo);
+      // v2.2.0 added the en-ru-uk English companion → 5 TinyASR packs.
+      expect(tiny.length, 5);
+      // v2.2.0: the official fa.tzf mixed pack is first in the whole catalog
+      // and en-ru-uk right below it.
+      expect(curatedPacks.first.id, 'tinyasr-fa-tzf');
+      expect(curatedPacks[1].id, 'tinyasr-en-ru-uk-tzf');
+      expect(tiny.first.id, 'tinyasr-fa-tzf');
+      expect(tiny[1].id, 'tinyasr-en-ru-uk-tzf');
 
       final enFa = tiny.firstWhere((p) => p.id == 'tinyasr-en-fa-tzf');
       expect(enFa.repoId, 'TelegramMessenger/TinyASR');

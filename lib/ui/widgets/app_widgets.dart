@@ -457,9 +457,11 @@ class MiniTag extends StatelessWidget {
             AppIcon(icon!, size: 10, color: color),
             const SizedBox(width: 3),
           ],
-          Text(
-            text,
-            style: TextStyle(fontSize: 10.5, color: color, fontWeight: FontWeight.w700, height: 1.35),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 10.5, color: color, fontWeight: FontWeight.w700, height: 1.35),
+            ),
           ),
         ],
       ),

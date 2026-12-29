@@ -12,3 +12,16 @@
   (Apache-2.0 headers preserved; parser re-implemented with `org.json`, view
   re-implemented with classic Android Views — no Jetpack Compose code or
   assets are bundled).
+
+## Dictagram (mixed Persian + English pipeline ideas)
+
+- Source: https://github.com/Evilenor/Dictagram
+- License: GPL-3.0-or-later
+- Used in VoiceAccept v2.2.0: the ideas and thresholds of the mixed
+  Persian + English TinyASR coordinator (script judge `fa.tzf`, `latinShare`,
+  `englishAfterAll`, `readAgain`, second-ear gap filling, `movedOn`/`turn`).
+  The implementation in `lib/inference/mixed_asr_pipeline.dart` is original
+  Dart code written for VoiceAccept's architecture — no Dictagram source file
+  is copied or bundled. TinyASR itself (https://github.com/dkaraush/tinyasr)
+  is GPL-3.0-or-later; model weights (`fa.tzf`, `en-ru-uk.tzf`, …) are
+  downloaded separately from Hugging Face by the user.

@@ -31,6 +31,14 @@ class EngineConfig {
   /// v2.1.1: context/hotword score for [contextPhrases]; clamped to `<= 7.0`.
   final double contextScore;
 
+  /// v2.2.0: Smart Mixed Persian + English (Dictagram-style) pipeline for the
+  /// official `fa.tzf` judge pack (only applied by the TinyASR engines).
+  final bool smartMixedEnabled;
+
+  /// v2.2.0: path of the English companion TinyASR pack (`en-ru-uk.tzf` /
+  /// `en-fa.tzf`) used as the second ear of the Smart Mixed pipeline.
+  final String? companionModelPath;
+
   const EngineConfig({
     this.threads = 4,
     this.beamSize = 1,
@@ -42,6 +50,8 @@ class EngineConfig {
     this.tinylidEnabled = true,
     this.contextPhrases,
     this.contextScore = 0.0,
+    this.smartMixedEnabled = false,
+    this.companionModelPath,
   });
 
   /// Safe context score ceiling shared by every engine adapter.

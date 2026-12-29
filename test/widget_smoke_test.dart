@@ -56,6 +56,9 @@ void main() {
     await tester.tap(find.text('تنظیمات'));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('تنظیمات و یکپارچگی سیستم'), findsOneWidget);
+    // v2.2.0: Settings is tabbed — the Android setup card lives under «دستگاه و حباب».
+    await tester.tap(find.text('دستگاه و حباب'));
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('راه‌اندازی اندروید'), findsOneWidget);
   });
 
@@ -144,29 +147,46 @@ void main() {
     await tester.tap(find.text('تنظیمات'));
     await tester.pump(const Duration(milliseconds: 500));
 
-    // Scroll through the settings list looking for the key sections.
+    // v2.2.0: Settings is split into 5 crisp tabs; visit each tab and scroll
+    // through its list looking for the key sections.
     final settingsScrollable = find.descendant(
       of: find.byType(SettingsScreen),
       matching: find.byType(Scrollable),
     );
+    Future<void> openTab(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+
     Future<void> scrollTo(String text) async {
       await tester.scrollUntilVisible(find.text(text), 320, scrollable: settingsScrollable.first, maxScrolls: 60);
       await tester.pump(const Duration(milliseconds: 100));
     }
 
+    // All five tab pills exist.
+    for (final label in ['عمومی', 'مدل و موتور', 'دستگاه و حباب', 'حریم خصوصی', 'درباره']) {
+      expect(find.text(label), findsWidgets, reason: 'settings tab $label');
+    }
+
+    await openTab('دستگاه و حباب');
     await scrollTo('حباب شناور و کیبورد');
     expect(find.text('حباب همیشه روی صفحه فعال است'), findsOneWidget);
     expect(find.textContaining('FloatingBubbleService'), findsWidgets);
     expect(find.textContaining('Android 17 / HyperOS'), findsOneWidget);
 
+    await openTab('مدل و موتور');
+    // The Smart Mixed card sits at the top of this tab.
+    expect(find.text('حالت دوزبانهٔ هوشمند فعال باشد'), findsOneWidget);
     await scrollTo('موتور و صدا (Audio / VAD / Engine)');
     expect(find.byTooltip('بروزرسانی وضعیت'), findsOneWidget);
     expect(find.text('بازنشانی به پیش‌فرض'), findsWidgets);
 
+    await openTab('حریم خصوصی');
     await scrollTo('پشتیبان‌گیری رمزگذاری‌شده');
     expect(find.text('خروجی رمزگذاری‌شده'), findsOneWidget);
     expect(find.text('بازیابی از پشتیبان'), findsOneWidget);
 
+    await openTab('درباره');
     await scrollTo('بازنشانی همهٔ تنظیمات');
     expect(find.text('بازنشانی همهٔ تنظیمات'), findsOneWidget);
   });

@@ -825,20 +825,20 @@ void main() {
   // 8. Version + clean docs
   // -------------------------------------------------------------------------
   group('v2.1.1 version', () {
-    test('AppVersion is 2.1.1+19 and matches pubspec, About text, Runner.rc, build script', () {
-      expect(AppVersion.version, '2.1.1');
-      expect(AppVersion.build, 19);
-      expect(AppVersion.full, '2.1.1+19');
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 2.1.1+19'));
+    test('AppVersion is 2.2.0+20 and matches pubspec, About text, Runner.rc, build script', () {
+      expect(AppVersion.version, '2.2.0');
+      expect(AppVersion.build, 20);
+      expect(AppVersion.full, '2.2.0+20');
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 2.2.0+20'));
       final settings = File('lib/ui/settings_screen.dart').readAsStringSync();
-      expect(settings, contains('VoiceAccept 2.1.1'));
-      expect(settings, contains('نسخهٔ 2.1.1 (build 19)'));
+      expect(settings, contains('VoiceAccept 2.2.0'));
+      expect(settings, contains('نسخهٔ 2.2.0 (build 20)'));
       final rc = File('windows/runner/Runner.rc').readAsStringSync();
-      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,1,19'));
-      expect(rc, contains('#define VERSION_AS_STRING "2.1.1"'));
+      expect(rc, contains('#define VERSION_AS_NUMBER 2,2,0,20'));
+      expect(rc, contains('#define VERSION_AS_STRING "2.2.0"'));
       final iss = File('windows/installer/voiceaccept.iss').readAsStringSync();
-      expect(iss, contains('#define AppVersion "2.1.1"'));
-      expect(File('build-apk.sh').readAsStringSync(), contains('VERSION=2.1.1'));
+      expect(iss, contains('#define AppVersion "2.2.0"'));
+      expect(File('build-apk.sh').readAsStringSync(), contains('VERSION=2.2.0'));
     });
   });
 }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../audio/mic_sensitivity.dart';
 import '../core/formatting.dart';
 import '../core/theme.dart';
+import '../inference/mixed_asr_pipeline.dart';
 import '../editor/export_saver.dart';
 import '../storage/backup.dart';
 import '../storage/models.dart';
@@ -34,6 +35,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _testingNetwork = false;
   bool _overlayBusy = false;
   bool _backupBusy = false;
+
+  /// v2.2.0: active Settings tab (0 عمومی، 1 مدل و موتور، 2 دستگاه و حباب،
+  /// 3 حریم خصوصی، 4 درباره).
+  int _activeTab = 0;
 
   @override
   void dispose() {
@@ -252,367 +257,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(width: 10),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(BentoSpace.page, 2, BentoSpace.page, 110),
+      body: Column(
         children: [
-          if (support.isAndroid)
-            SectionCard(
-            icon: 'settings',
-            title: 'راه‌اندازی اندروید',
-            subtitle: status.deviceModel.isEmpty
-                ? 'اطلاعات دستگاه در دسترس نیست'
-                : '${status.deviceModel} · ${status.abi} · ${Fmt.persianDigits(status.cores.toString())} هسته · '
-                    'رم کل ${Fmt.persianDigits(status.totalRamMb.toString())} مگابایت · '
-                    '${Fmt.persianDigits(status.sdkInt.toString())} SDK',
-            trailing: RoundedIconButton(
-              icon: 'reset',
-              tooltip: 'بروزرسانی',
-              onPressed: _refreshStatus,
-            ),
-            child: Column(
+          _buildTabBar(context, scheme),
+          Expanded(
+            child: ListView(
+              // Each tab gets its own scroll state; no PageStorageKey here so
+              // ExpansionTile state inside a tab never collides with it.
+              key: ValueKey<String>('settings-tab-$_activeTab'),
+              padding: const EdgeInsets.fromLTRB(BentoSpace.page, 4, BentoSpace.page, 110),
               children: [
-                _checkTile(
-                  ok: status.microphoneGranted,
-                  title: 'دسترسی میکروفون',
-                  subtitle: 'برای ضبط صدا لازم است (RECORD_AUDIO)',
-                  actions: [
-                    if (!status.microphoneGranted)
-                      FilledButton.tonal(
-                        onPressed: () async {
-                          await bridge.requestPermission('microphone');
-                          await _refreshStatus();
-                        },
-                        child: const Text('اعطای دسترسی'),
-                      )
-                    else
-                      const AppIcon('check', color: AppAccent.green, size: 22),
-                  ],
-                ),
-                _checkTile(
-                  ok: status.notificationsGranted,
-                  title: 'اعلان‌ها',
-                  subtitle: 'برای سرویس پیش‌زمینه و حباب شناور',
-                  actions: [
-                    if (!status.notificationsGranted)
-                      FilledButton.tonal(
-                        onPressed: () async {
-                          await bridge.requestPermission('notifications');
-                          await _refreshStatus();
-                        },
-                        child: const Text('اعطای دسترسی'),
-                      )
-                    else
-                      const AppIcon('check', color: AppAccent.green, size: 22),
-                  ],
-                ),
-                _checkTile(
-                  ok: status.overlayGranted,
-                  title: 'حباب شناور (نمایش روی سایر برنامه‌ها)',
-                  subtitle: status.overlayRunning
-                      ? 'حباب در حال اجراست — روی آن بزنید و صحبت کنید؛ متن در کلیپ‌بورد کپی می‌شود.'
-                      : 'مجوز SYSTEM_ALERT_WINDOW برای حباب همیشه‌روی‌صفحه',
-                  actions: [
-                    if (!status.overlayGranted)
-                      FilledButton.tonal(
-                        onPressed: () => bridge.openSettings('overlay'),
-                        child: const Text('باز کردن تنظیمات'),
-                      )
-                    else
-                      FilledButton.tonal(
-                        onPressed: _overlayBusy
-                            ? null
-                            : () async {
-                                setState(() => _overlayBusy = true);
-                                final ok = status.overlayRunning
-                                    ? await bridge.stopOverlay()
-                                    : await bridge.startOverlay();
-                                await _refreshStatus();
-                                if (mounted) {
-                                  setState(() => _overlayBusy = false);
-                                  if (!ok) {
-                                    showAppSnack(context, 'تغییر وضعیت حباب ناموفق بود', error: true);
-                                  }
-                                }
-                              },
-                        child: Text(status.overlayRunning ? 'توقف حباب' : 'نمایش حباب'),
-                      ),
-                  ],
-                ),
-                _checkTile(
-                  ok: status.imeSelected,
-                  title: 'کیبورد صوتی VoiceAccept',
-                  subtitle: status.imeSelected
-                      ? 'کیبورد فعال است — در هر برنامه‌ای با آیکون کیبورد آن را انتخاب کنید.'
-                      : status.imeEnabled
-                          ? 'کیبورد در سیستم فعال است اما هنوز انتخاب نشده است.'
-                          : 'برای دیکته در همهٔ برنامه‌ها، این کیبورد را فعال و انتخاب کنید.',
-                  actions: [
-                    if (!status.imeEnabled)
-                      FilledButton.tonal(
-                        onPressed: () => bridge.openSettings('ime'),
-                        child: const Text('فعال‌سازی'),
-                      ),
-                    if (!status.imeSelected)
-                      FilledButton.tonal(
-                        onPressed: () => bridge.openSettings('imePicker'),
-                        child: const Text('انتخاب کیبورد'),
-                      ),
-                    if (status.imeSelected) const AppIcon('check', color: AppAccent.green, size: 22),
-                  ],
-                ),
-                _checkTile(
-                  ok: status.batteryOptimizationIgnored,
-                  title: 'معافیت از بهینه‌سازی باتری',
-                  subtitle: 'تا سرویس دیکته در پس‌زمینه توسط سیستم بسته نشود.',
-                  actions: [
-                    if (!status.batteryOptimizationIgnored)
-                      FilledButton.tonal(
-                        onPressed: () => bridge.openSettings('battery'),
-                        child: const Text('معاف کردن'),
-                      )
-                    else
-                      const AppIcon('check', color: AppAccent.green, size: 22),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TonalPillButton(
-                        label: 'تنظیمات خود برنامه',
-                        icon: 'settings',
-                        expanded: true,
-                        onPressed: () => bridge.openSettings('app'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TonalPillButton(
-                        label: 'کاشی تنظیمات سریع',
-                        icon: 'bolt',
-                        expanded: true,
-                        onPressed: () => bridge.openSettings('quickTile'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          )
-          else
-            const DesktopSetupCard(),
-          if (support.isDesktop) ...[
-            const DesktopMicCard(),
-            DesktopIntegrationCard(
-              trailing: resetButton(SettingsSection.desktop, 'دسکتاپ'),
-            ),
-            const DesktopEnginesCard(),
-          ],
-          // v2.0.1: in-app auto-update card on Android, Windows and Linux.
-          if (support.isAndroid || support.isDesktop) const UpdateCard(),
-          if (support.isAndroid)
-            SectionCard(
-            icon: 'mic',
-            title: 'حباب شناور و کیبورد',
-            subtitle: 'حباب میکروفن همیشه روی صفحه (FloatingBubbleService)',
-            trailing: resetButton(SettingsSection.bubble, 'حباب و کیبورد'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(11),
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.07),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: scheme.primary.withValues(alpha: 0.15)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          AppIcon('check', color: AppAccent.green, size: 18),
-                          SizedBox(width: 7),
-                          Expanded(
-                            child: Text('حباب همیشه روی صفحه فعال است',
-                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.8)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        status.overlayRunning
-                            ? 'حباب میکروفن با FloatingBubbleService روی همهٔ برنامه‌ها نمایش داده می‌شود؛ '
-                                'با دکمهٔ بستن روی حباب، کلید زیر یا کاشی Quick Settings آن را خاموش یا دوباره روشن کنید.'
-                            : 'برای نمایش حباب میکروفن روی همهٔ برنامه‌ها، کلید زیر را روشن کنید '
-                                '(یا از کاشی Quick Settings استفاده کنید).',
-                        style: TextStyle(fontSize: 11.5, height: 1.65, color: scheme.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'نمایش خودکار حباب با باز شدن کیبورد (سرویس دسترس‌پذیری) در این نسخهٔ sideload غیرفعال شده '
-                        'تا نصب روی Android 17 / HyperOS به خطای «App not installed» برنخورد. '
-                        'دکمهٔ صدا هم به همین سرویس وابسته بود و در این نسخه غیرفعال است.',
-                        style: TextStyle(fontSize: 10.8, color: scheme.onSurfaceVariant, height: 1.65),
-                      ),
-                    ],
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('نمایش حباب شناور روی صفحه', style: TextStyle(fontSize: 12.8, fontWeight: FontWeight.w600)),
-                  subtitle: Text(
-                    status.overlayGranted ? 'حباب روی همهٔ برنامه‌ها قابل نمایش است.' : 'ابتدا مجوز نمایش روی سایر برنامه‌ها را بدهید.',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  value: status.overlayRunning,
-                  onChanged: _overlayBusy
-                      ? null
-                      : (v) async {
-                          if (!status.overlayGranted) {
-                            await bridge.openSettings('overlay');
-                            return;
-                          }
-                          setState(() => _overlayBusy = true);
-                          final ok = v ? await bridge.startOverlay() : await bridge.stopOverlay();
-                          await _refreshStatus();
-                          if (mounted) {
-                            setState(() => _overlayBusy = false);
-                            if (!ok) showAppSnack(context, 'تغییر وضعیت حباب ناموفق بود', error: true);
-                          }
-                        },
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'کیبورد VoiceAccept (بر پایهٔ چیدمان‌های FlorisBoard برای انگلیسی و فارسی + دکمهٔ میکروفن) مستقل از دسترس‌پذیری کار می‌کند و در هر برنامه‌ای متن را مستقیم تایپ می‌کند.',
-                  style: TextStyle(fontSize: 10.8, color: scheme.onSurfaceVariant, height: 1.6),
-                ),
-              ],
-            ),
-          )
-          else
-            const DesktopAndroidOnlyCard(),
-          SectionCard(
-            icon: 'bolt',
-            title: 'موتور و صدا (Audio / VAD / Engine)',
-            subtitle: 'تنظیمات whisper.cpp و خط لولهٔ زنده',
-            trailing: resetButton(SettingsSection.engineAudio, 'موتور و صدا'),
-            child: Column(
-              children: [
-                _slider(theme, 'تعداد نخ‌های پردازش', '${settings.threads}',
-                    settings.threads.toDouble(), 1, 8, 7, (v) => notifier.update((s) => s.copyWith(threads: v.round()))),
-                _slider(theme, 'اندازهٔ پرتو جست‌وجو (Beam)', '${settings.beamSize}', settings.beamSize.toDouble(), 1, 5,
-                    4, (v) => notifier.update((s) => s.copyWith(beamSize: v.round()))),
-                _slider(theme, 'دمای دیکود', settings.temperature.toStringAsFixed(2), settings.temperature, 0, 1, 10,
-                    (v) => notifier.update((s) => s.copyWith(temperature: double.parse(v.toStringAsFixed(2))))),
-                _slider(theme, 'آستانهٔ انرژی VAD', settings.vadThreshold.toStringAsFixed(3), settings.vadThreshold,
-                    0.005, 0.080, 15, (v) => notifier.update((s) => s.copyWith(vadThreshold: v))),
-                _slider(theme, 'سکوت پایان گفتار (میلی‌ثانیه)', '${settings.vadSilenceMs}', settings.vadSilenceMs.toDouble(),
-                    300, 2000, 17, (v) => notifier.update((s) => s.copyWith(vadSilenceMs: v.round()))),
-                _slider(theme, 'گام به‌روزرسانی متن زنده (میلی‌ثانیه)', '${settings.streamingStepMs}',
-                    settings.streamingStepMs.toDouble(), 300, 2000, 17,
-                    (v) => notifier.update((s) => s.copyWith(streamingStepMs: v.round()))),
-                _slider(theme, 'حداکثر پنجرهٔ بافر زنده (میلی‌ثانیه)', '${settings.streamingWindowMs}',
-                    settings.streamingWindowMs.toDouble(), 2000, 15000, 26,
-                    (v) => notifier.update((s) => s.copyWith(streamingWindowMs: v.round()))),
-                Text(
-                  'راهنمای سرعت: نخ‌ها = min(۴، هسته‌های گوشی). برای دیکتهٔ زنده Beam را روی ۱ (حریصانه) بگذارید؛ '
-                  'در حالت استریمینگ همیشه حریصانه و تک‌بخش اجرا می‌شود و حافظهٔ مدل بین بخش‌ها دوباره بارگذاری نمی‌شود.',
-                  style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant, height: 1.6),
-                ),
-                // v1.6.0: one explicit microphone-sensitivity slider (default
-                // 1.0 = «استاندارد») replacing the old always-on 15 dB boost.
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 2),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text('حساسیت میکروفون', style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700)),
-                      ),
-                      MiniTag(
-                        '${MicSensitivity.labelFa(settings.micSensitivity)} · ${Fmt.persianDigits(settings.micSensitivity.toStringAsFixed(1))}×',
-                        scheme.primary,
-                        strong: true,
-                      ),
-                    ],
-                  ),
-                ),
-                Slider(
-                  value: settings.micSensitivity.clamp(MicSensitivity.min, MicSensitivity.max),
-                  min: MicSensitivity.min,
-                  max: MicSensitivity.max,
-                  divisions: 18,
-                  label: MicSensitivity.labelFa(settings.micSensitivity),
-                  onChanged: (v) => notifier.update(
-                      (s) => s.copyWith(micSensitivity: double.parse(v.toStringAsFixed(2)))),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('کم', style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant)),
-                      Text('استاندارد', style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant)),
-                      Text('زیاد', style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant)),
-                      Text('بسیار حساس', style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant)),
-                    ],
-                  ),
-                ),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final p in MicSensitivity.presets)
-                      ChoiceChip(
-                        label: Text(p.$1),
-                        selected: (settings.micSensitivity - p.$2).abs() < 0.05,
-                        onSelected: (_) =>
-                            notifier.update((s) => s.copyWith(micSensitivity: p.$2)),
-                      ),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 6, bottom: 2),
-                  child: Text(
-                    'پیش‌فرض «استاندارد» (۱.۰×) است: تقویت ملایم حداکثر ۶ دسی‌بل فقط روی صدای آرامِ بالاتر از نویز، با آستانهٔ عادی VAD تا صدای محیط باعث شروع اشتباه ضبط نشود. '
-                    '«بسیار حساس» تا ۱۵ دسی‌بل تقویت و آستانهٔ VAD را کم می‌کند (برای صدای خیلی آروم در محیط ساکت).',
-                    style: TextStyle(fontSize: 11.3, color: scheme.onSurfaceVariant, height: 1.6),
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('کاهش نویز محیط شلوغ'),
-                  subtitle: const Text(
-                      'پیش از رونویسی، نویز ثابت محیط (کافه/خیابان/ماشین) با فیلتر بالاگذر و کم‌کردن طیفی ملایم کاهش می‌یابد. '
-                      'این یک پردازش سیگنال سبک است، نه حذف صدای افراد دیگر؛ صدای اصلی ضبط دست‌نخورده می‌ماند.'),
-                  value: settings.noiseReduction,
-                  onChanged: (v) => notifier.update((s) => s.copyWith(noiseReduction: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('VAD فعال باشد'),
-                  subtitle: const Text('در سکوت، مدل اجرا نمی‌شود و سکوت ابتدا/انتهای پنجرهٔ زنده پیش از استنتاج حذف می‌شود.'),
-                  value: settings.vadEnabled,
-                  onChanged: (v) => notifier.update((s) => s.copyWith(vadEnabled: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('پایان خودکار با سکوت (حالت ضبط زنده)'),
-                  subtitle: const Text('در حالت استریمینگ، سکوت به‌جای توقف، بخش فعلی را تثبیت می‌کند و شنیدن ادامه می‌یابد.'),
-                  value: settings.autoFinalizeOnSilence,
-                  onChanged: (v) => notifier.update((s) => s.copyWith(autoFinalizeOnSilence: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('ذخیرهٔ فایل صوتی برای پخش در تاریخچه (سازگاری نسخهٔ قبل)'),
-                  subtitle: const Text('در کارت «تاریخچه، ذخیرهٔ صدا و حریم خصوصی» پایین‌تر قابل تنظیم است؛ این کلید نسخهٔ قدیمی را هم‌زمان به‌روز می‌کند.'),
-                  value: settings.keepAudio,
-                  onChanged: (v) => notifier.update((s) => s.copyWith(keepAudio: v, saveHistoryAudio: v)),
-                ),
-              ],
-            ),
-          ),
-          HistoryPrivacyCard(trailing: resetButton(SettingsSection.historyPrivacy, 'تاریخچه و حریم خصوصی')),
+                if (_activeTab == 0) ...[
+                  // عمومی: زبان، ظاهر و پس‌پردازش متن
           SectionCard(
             icon: 'globe',
             title: 'زبان و ظاهر (Language / Theme)',
@@ -770,6 +426,129 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
+                ] else if (_activeTab == 1) ...[
+                  // مدل و موتور: دوزبانهٔ هوشمند، موتور/صدا و شبکه
+                  _buildSmartMixedCard(settings, scheme, resetButton),
+          SectionCard(
+            icon: 'bolt',
+            title: 'موتور و صدا (Audio / VAD / Engine)',
+            subtitle: 'تنظیمات whisper.cpp و خط لولهٔ زنده',
+            trailing: resetButton(SettingsSection.engineAudio, 'موتور و صدا'),
+            child: Column(
+              children: [
+                _slider(theme, 'تعداد نخ‌های پردازش', '${settings.threads}',
+                    settings.threads.toDouble(), 1, 8, 7, (v) => notifier.update((s) => s.copyWith(threads: v.round()))),
+                _slider(theme, 'اندازهٔ پرتو جست‌وجو (Beam)', '${settings.beamSize}', settings.beamSize.toDouble(), 1, 5,
+                    4, (v) => notifier.update((s) => s.copyWith(beamSize: v.round()))),
+                _slider(theme, 'دمای دیکود', settings.temperature.toStringAsFixed(2), settings.temperature, 0, 1, 10,
+                    (v) => notifier.update((s) => s.copyWith(temperature: double.parse(v.toStringAsFixed(2))))),
+                _slider(theme, 'آستانهٔ انرژی VAD', settings.vadThreshold.toStringAsFixed(3), settings.vadThreshold,
+                    0.005, 0.080, 15, (v) => notifier.update((s) => s.copyWith(vadThreshold: v))),
+                _slider(theme, 'سکوت پایان گفتار (میلی‌ثانیه)', '${settings.vadSilenceMs}', settings.vadSilenceMs.toDouble(),
+                    300, 2000, 17, (v) => notifier.update((s) => s.copyWith(vadSilenceMs: v.round()))),
+                _slider(theme, 'گام به‌روزرسانی متن زنده (میلی‌ثانیه)', '${settings.streamingStepMs}',
+                    settings.streamingStepMs.toDouble(), 300, 2000, 17,
+                    (v) => notifier.update((s) => s.copyWith(streamingStepMs: v.round()))),
+                _slider(theme, 'حداکثر پنجرهٔ بافر زنده (میلی‌ثانیه)', '${settings.streamingWindowMs}',
+                    settings.streamingWindowMs.toDouble(), 2000, 15000, 26,
+                    (v) => notifier.update((s) => s.copyWith(streamingWindowMs: v.round()))),
+                Text(
+                  'راهنمای سرعت: نخ‌ها = min(۴، هسته‌های گوشی). برای دیکتهٔ زنده Beam را روی ۱ (حریصانه) بگذارید؛ '
+                  'در حالت استریمینگ همیشه حریصانه و تک‌بخش اجرا می‌شود و حافظهٔ مدل بین بخش‌ها دوباره بارگذاری نمی‌شود.',
+                  style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant, height: 1.6),
+                ),
+                // v1.6.0: one explicit microphone-sensitivity slider (default
+                // 1.0 = «استاندارد») replacing the old always-on 15 dB boost.
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 2),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text('حساسیت میکروفون', style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700)),
+                      ),
+                      MiniTag(
+                        '${MicSensitivity.labelFa(settings.micSensitivity)} · ${Fmt.persianDigits(settings.micSensitivity.toStringAsFixed(1))}×',
+                        scheme.primary,
+                        strong: true,
+                      ),
+                    ],
+                  ),
+                ),
+                Slider(
+                  value: settings.micSensitivity.clamp(MicSensitivity.min, MicSensitivity.max),
+                  min: MicSensitivity.min,
+                  max: MicSensitivity.max,
+                  divisions: 18,
+                  label: MicSensitivity.labelFa(settings.micSensitivity),
+                  onChanged: (v) => notifier.update(
+                      (s) => s.copyWith(micSensitivity: double.parse(v.toStringAsFixed(2)))),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('کم', style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant)),
+                      Text('استاندارد', style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant)),
+                      Text('زیاد', style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant)),
+                      Text('بسیار حساس', style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final p in MicSensitivity.presets)
+                      ChoiceChip(
+                        label: Text(p.$1),
+                        selected: (settings.micSensitivity - p.$2).abs() < 0.05,
+                        onSelected: (_) =>
+                            notifier.update((s) => s.copyWith(micSensitivity: p.$2)),
+                      ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 2),
+                  child: Text(
+                    'پیش‌فرض «استاندارد» (۱.۰×) است: تقویت ملایم حداکثر ۶ دسی‌بل فقط روی صدای آرامِ بالاتر از نویز، با آستانهٔ عادی VAD تا صدای محیط باعث شروع اشتباه ضبط نشود. '
+                    '«بسیار حساس» تا ۱۵ دسی‌بل تقویت و آستانهٔ VAD را کم می‌کند (برای صدای خیلی آروم در محیط ساکت).',
+                    style: TextStyle(fontSize: 11.3, color: scheme.onSurfaceVariant, height: 1.6),
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('کاهش نویز محیط شلوغ'),
+                  subtitle: const Text(
+                      'پیش از رونویسی، نویز ثابت محیط (کافه/خیابان/ماشین) با فیلتر بالاگذر و کم‌کردن طیفی ملایم کاهش می‌یابد. '
+                      'این یک پردازش سیگنال سبک است، نه حذف صدای افراد دیگر؛ صدای اصلی ضبط دست‌نخورده می‌ماند.'),
+                  value: settings.noiseReduction,
+                  onChanged: (v) => notifier.update((s) => s.copyWith(noiseReduction: v)),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('VAD فعال باشد'),
+                  subtitle: const Text('در سکوت، مدل اجرا نمی‌شود و سکوت ابتدا/انتهای پنجرهٔ زنده پیش از استنتاج حذف می‌شود.'),
+                  value: settings.vadEnabled,
+                  onChanged: (v) => notifier.update((s) => s.copyWith(vadEnabled: v)),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('پایان خودکار با سکوت (حالت ضبط زنده)'),
+                  subtitle: const Text('در حالت استریمینگ، سکوت به‌جای توقف، بخش فعلی را تثبیت می‌کند و شنیدن ادامه می‌یابد.'),
+                  value: settings.autoFinalizeOnSilence,
+                  onChanged: (v) => notifier.update((s) => s.copyWith(autoFinalizeOnSilence: v)),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('ذخیرهٔ فایل صوتی برای پخش در تاریخچه (سازگاری نسخهٔ قبل)'),
+                  subtitle: const Text('در کارت «تاریخچه، ذخیرهٔ صدا و حریم خصوصی» پایین‌تر قابل تنظیم است؛ این کلید نسخهٔ قدیمی را هم‌زمان به‌روز می‌کند.'),
+                  value: settings.keepAudio,
+                  onChanged: (v) => notifier.update((s) => s.copyWith(keepAudio: v, saveHistoryAudio: v)),
+                ),
+              ],
+            ),
+          ),
           SectionCard(
             icon: 'download',
             title: 'شبکه، هاگینگ فیس و پروکسی (HF / Network)',
@@ -834,6 +613,290 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
+                ] else if (_activeTab == 2) ...[
+                  // دستگاه و حباب: راه‌اندازی اندروید/دسکتاپ، حباب و پلتفرم‌ها
+          if (support.isAndroid)
+            SectionCard(
+            icon: 'settings',
+            title: 'راه‌اندازی اندروید',
+            subtitle: status.deviceModel.isEmpty
+                ? 'اطلاعات دستگاه در دسترس نیست'
+                : '${status.deviceModel} · ${status.abi} · ${Fmt.persianDigits(status.cores.toString())} هسته · '
+                    'رم کل ${Fmt.persianDigits(status.totalRamMb.toString())} مگابایت · '
+                    '${Fmt.persianDigits(status.sdkInt.toString())} SDK',
+            trailing: RoundedIconButton(
+              icon: 'reset',
+              tooltip: 'بروزرسانی',
+              onPressed: _refreshStatus,
+            ),
+            child: Column(
+              children: [
+                _checkTile(
+                  ok: status.microphoneGranted,
+                  title: 'دسترسی میکروفون',
+                  subtitle: 'برای ضبط صدا لازم است (RECORD_AUDIO)',
+                  actions: [
+                    if (!status.microphoneGranted)
+                      FilledButton.tonal(
+                        onPressed: () async {
+                          await bridge.requestPermission('microphone');
+                          await _refreshStatus();
+                        },
+                        child: const Text('اعطای دسترسی'),
+                      )
+                    else
+                      const AppIcon('check', color: AppAccent.green, size: 22),
+                  ],
+                ),
+                _checkTile(
+                  ok: status.notificationsGranted,
+                  title: 'اعلان‌ها',
+                  subtitle: 'برای سرویس پیش‌زمینه و حباب شناور',
+                  actions: [
+                    if (!status.notificationsGranted)
+                      FilledButton.tonal(
+                        onPressed: () async {
+                          await bridge.requestPermission('notifications');
+                          await _refreshStatus();
+                        },
+                        child: const Text('اعطای دسترسی'),
+                      )
+                    else
+                      const AppIcon('check', color: AppAccent.green, size: 22),
+                  ],
+                ),
+                _checkTile(
+                  ok: status.overlayGranted,
+                  title: 'حباب شناور (نمایش روی سایر برنامه‌ها)',
+                  subtitle: status.overlayRunning
+                      ? 'حباب در حال اجراست — روی آن بزنید و صحبت کنید؛ متن در کلیپ‌بورد کپی می‌شود.'
+                      : 'مجوز SYSTEM_ALERT_WINDOW برای حباب همیشه‌روی‌صفحه',
+                  actions: [
+                    if (!status.overlayGranted)
+                      FilledButton.tonal(
+                        onPressed: () => bridge.openSettings('overlay'),
+                        child: const Text('باز کردن تنظیمات'),
+                      )
+                    else
+                      FilledButton.tonal(
+                        onPressed: _overlayBusy
+                            ? null
+                            : () async {
+                                setState(() => _overlayBusy = true);
+                                final ok = status.overlayRunning
+                                    ? await bridge.stopOverlay()
+                                    : await bridge.startOverlay();
+                                await _refreshStatus();
+                                if (mounted) {
+                                  setState(() => _overlayBusy = false);
+                                  if (!ok) {
+                                    showAppSnack(context, 'تغییر وضعیت حباب ناموفق بود', error: true);
+                                  }
+                                }
+                              },
+                        child: Text(status.overlayRunning ? 'توقف حباب' : 'نمایش حباب'),
+                      ),
+                  ],
+                ),
+                _checkTile(
+                  ok: status.imeSelected,
+                  title: 'کیبورد صوتی VoiceAccept',
+                  subtitle: status.imeSelected
+                      ? 'کیبورد فعال است — در هر برنامه‌ای با آیکون کیبورد آن را انتخاب کنید.'
+                      : status.imeEnabled
+                          ? 'کیبورد در سیستم فعال است اما هنوز انتخاب نشده است.'
+                          : 'برای دیکته در همهٔ برنامه‌ها، این کیبورد را فعال و انتخاب کنید.',
+                  actions: [
+                    if (!status.imeEnabled)
+                      FilledButton.tonal(
+                        onPressed: () => bridge.openSettings('ime'),
+                        child: const Text('فعال‌سازی'),
+                      ),
+                    if (!status.imeSelected)
+                      FilledButton.tonal(
+                        onPressed: () => bridge.openSettings('imePicker'),
+                        child: const Text('انتخاب کیبورد'),
+                      ),
+                    if (status.imeSelected) const AppIcon('check', color: AppAccent.green, size: 22),
+                  ],
+                ),
+                _checkTile(
+                  ok: status.batteryOptimizationIgnored,
+                  title: 'معافیت از بهینه‌سازی باتری',
+                  subtitle: 'تا سرویس دیکته در پس‌زمینه توسط سیستم بسته نشود.',
+                  actions: [
+                    if (!status.batteryOptimizationIgnored)
+                      FilledButton.tonal(
+                        onPressed: () => bridge.openSettings('battery'),
+                        child: const Text('معاف کردن'),
+                      )
+                    else
+                      const AppIcon('check', color: AppAccent.green, size: 22),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TonalPillButton(
+                        label: 'تنظیمات خود برنامه',
+                        icon: 'settings',
+                        expanded: true,
+                        onPressed: () => bridge.openSettings('app'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TonalPillButton(
+                        label: 'کاشی تنظیمات سریع',
+                        icon: 'bolt',
+                        expanded: true,
+                        onPressed: () => bridge.openSettings('quickTile'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          )
+          else
+            const DesktopSetupCard(),
+          if (support.isDesktop) ...[
+            const DesktopMicCard(),
+            DesktopIntegrationCard(
+              trailing: resetButton(SettingsSection.desktop, 'دسکتاپ'),
+            ),
+            const DesktopEnginesCard(),
+          ],
+          if (support.isAndroid)
+            SectionCard(
+            icon: 'mic',
+            title: 'حباب شناور و کیبورد',
+            subtitle: 'حباب میکروفن همیشه روی صفحه (FloatingBubbleService)',
+            trailing: resetButton(SettingsSection.bubble, 'حباب و کیبورد'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: scheme.primary.withValues(alpha: 0.15)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          AppIcon('check', color: AppAccent.green, size: 18),
+                          SizedBox(width: 7),
+                          Expanded(
+                            child: Text('حباب همیشه روی صفحه فعال است',
+                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.8)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        status.overlayRunning
+                            ? 'حباب میکروفن با FloatingBubbleService روی همهٔ برنامه‌ها نمایش داده می‌شود؛ '
+                                'با دکمهٔ بستن روی حباب، کلید زیر یا کاشی Quick Settings آن را خاموش یا دوباره روشن کنید.'
+                            : 'برای نمایش حباب میکروفن روی همهٔ برنامه‌ها، کلید زیر را روشن کنید '
+                                '(یا از کاشی Quick Settings استفاده کنید).',
+                        style: TextStyle(fontSize: 11.5, height: 1.65, color: scheme.onSurfaceVariant),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'نمایش خودکار حباب با باز شدن کیبورد (سرویس دسترس‌پذیری) در این نسخهٔ sideload غیرفعال شده '
+                        'تا نصب روی Android 17 / HyperOS به خطای «App not installed» برنخورد. '
+                        'دکمهٔ صدا هم به همین سرویس وابسته بود و در این نسخه غیرفعال است.',
+                        style: TextStyle(fontSize: 10.8, color: scheme.onSurfaceVariant, height: 1.65),
+                      ),
+                    ],
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('نمایش حباب شناور روی صفحه', style: TextStyle(fontSize: 12.8, fontWeight: FontWeight.w600)),
+                  subtitle: Text(
+                    status.overlayGranted ? 'حباب روی همهٔ برنامه‌ها قابل نمایش است.' : 'ابتدا مجوز نمایش روی سایر برنامه‌ها را بدهید.',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  value: status.overlayRunning,
+                  onChanged: _overlayBusy
+                      ? null
+                      : (v) async {
+                          if (!status.overlayGranted) {
+                            await bridge.openSettings('overlay');
+                            return;
+                          }
+                          setState(() => _overlayBusy = true);
+                          final ok = v ? await bridge.startOverlay() : await bridge.stopOverlay();
+                          await _refreshStatus();
+                          if (mounted) {
+                            setState(() => _overlayBusy = false);
+                            if (!ok) showAppSnack(context, 'تغییر وضعیت حباب ناموفق بود', error: true);
+                          }
+                        },
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'کیبورد VoiceAccept (بر پایهٔ چیدمان‌های FlorisBoard برای انگلیسی و فارسی + دکمهٔ میکروفن) مستقل از دسترس‌پذیری کار می‌کند و در هر برنامه‌ای متن را مستقیم تایپ می‌کند.',
+                  style: TextStyle(fontSize: 10.8, color: scheme.onSurfaceVariant, height: 1.6),
+                ),
+              ],
+            ),
+          )
+          else
+            const DesktopAndroidOnlyCard(),
+          SectionCard(
+            icon: 'keyboard',
+            title: 'پلتفرم‌ها و دکمه‌های میان‌بر',
+            subtitle: support.isAndroid
+                ? 'جزئیات یکپارچگی ویندوز، لینوکس و iOS (اندروید در این نسخه پیاده‌سازی شده است).'
+                : 'جزئیات یکپارچگی ویندوز، لینوکس و iOS — در نسخهٔ دسکتاپ، پلتفرم ${support.displayNameFa} فعال است و امکانات فقط‌اندرویدی در دسترس نیستند.',
+            child: Column(
+              children: [
+                for (final spec in platformAdapterSpecs)
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 10),
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    title: Row(
+                      children: [
+                        Expanded(child: Text(spec.platform, style: const TextStyle(fontWeight: FontWeight.w700))),
+                        if (spec.implementedInThisBuild)
+                          const AppIcon('check', color: AppAccent.green, size: 18)
+                        else
+                          Text('آمادهٔ اتصال', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                      ],
+                    ),
+                    children: [
+                      _specRow('تزریق متن', spec.injectionMethodFa),
+                      _specRow('نمایشگر شناور', spec.hudMethodFa),
+                      _specRow('میان‌بر سراسری', spec.hotkeyMethodFa),
+                      const SizedBox(height: 6),
+                      for (final step in spec.setupStepsFa)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('•  '),
+                              Expanded(child: Text(step, style: const TextStyle(fontSize: 12.5))),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+                ] else if (_activeTab == 3) ...[
+                  // حریم خصوصی و حافظه
+          HistoryPrivacyCard(trailing: resetButton(SettingsSection.historyPrivacy, 'تاریخچه و حریم خصوصی')),
           SectionCard(
             icon: 'lock',
             title: 'حریم خصوصی',
@@ -897,50 +960,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-          SectionCard(
-            icon: 'keyboard',
-            title: 'پلتفرم‌ها و دکمه‌های میان‌بر',
-            subtitle: support.isAndroid
-                ? 'جزئیات یکپارچگی ویندوز، لینوکس و iOS (اندروید در این نسخه پیاده‌سازی شده است).'
-                : 'جزئیات یکپارچگی ویندوز، لینوکس و iOS — در نسخهٔ دسکتاپ، پلتفرم ${support.displayNameFa} فعال است و امکانات فقط‌اندرویدی در دسترس نیستند.',
-            child: Column(
-              children: [
-                for (final spec in platformAdapterSpecs)
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    childrenPadding: const EdgeInsets.only(bottom: 10),
-                    shape: const Border(),
-                    collapsedShape: const Border(),
-                    title: Row(
-                      children: [
-                        Expanded(child: Text(spec.platform, style: const TextStyle(fontWeight: FontWeight.w700))),
-                        if (spec.implementedInThisBuild)
-                          const AppIcon('check', color: AppAccent.green, size: 18)
-                        else
-                          Text('آمادهٔ اتصال', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
-                      ],
-                    ),
-                    children: [
-                      _specRow('تزریق متن', spec.injectionMethodFa),
-                      _specRow('نمایشگر شناور', spec.hudMethodFa),
-                      _specRow('میان‌بر سراسری', spec.hotkeyMethodFa),
-                      const SizedBox(height: 6),
-                      for (final step in spec.setupStepsFa)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('•  '),
-                              Expanded(child: Text(step, style: const TextStyle(fontSize: 12.5))),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
+                ] else ...[
+                  // به‌روزرسانی و درباره
+          // v2.0.1: in-app auto-update card on Android, Windows and Linux.
+          if (support.isAndroid || support.isDesktop) const UpdateCard(),
           SectionCard(
             icon: 'check',
             title: 'درباره',
@@ -955,10 +978,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('VoiceAccept 2.1.1 — دیکتهٔ آفلاین و ابری فارسی/انگلیسی',
+                          Text('VoiceAccept 2.2.0 — دیکتهٔ آفلاین و ابری فارسی/انگلیسی',
                               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.8)),
                           SizedBox(height: 3),
-                          Text('نسخهٔ 2.1.1 (build 19) · whisper.cpp 1.9.6 · TinyASR + tinylid · audio.cpp · Cloud · Desktop',
+                          Text('نسخهٔ 2.2.0 (build 20) · whisper.cpp 1.9.6 · TinyASR + tinylid + دوزبانهٔ هوشمند (fa.tzf) · audio.cpp · Cloud · Desktop',
                               style: TextStyle(fontSize: 11)),
                         ],
                       ),
@@ -971,7 +994,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ? 'موتورها: whisper.cpp (libvoicewhisper.so، GGML/GGUF)، TinyASR بومی (libvoicetinyasr.so، پک‌های ‎.tzf.gz) '
                           'و audio.cpp (libaudiocpp.so، GGUF خانوادهٔ TinyASR). همه برای arm64-v8a و armeabi-v7a. '
                           'رونویسی آفلاین کاملاً روی همین گوشی انجام می‌شود. اگر خودتان در مرکز مدل → آنلاین کلید یک ارائه‌دهنده (OpenAI/Groq/Deepgram/Gemini/سفارشی) را وارد کنید، صوت برای رونویسی، خلاصه یا ترجمه به همان سرویس ارسال می‌شود؛ کلید در Android Keystore رمزنگاری می‌شود.'
-                      : 'نسخهٔ دسکتاپ (${support.displayNameFa}) — v2.1.1: پایگاه‌دادهٔ SQLite واقعی با sqflite_common_ffi، رونویسی ابری و رونویسی فایل، '
+                      : 'نسخهٔ دسکتاپ (${support.displayNameFa}) — v2.2.0: پایگاه‌دادهٔ SQLite واقعی با sqflite_common_ffi، رونویسی ابری و رونویسی فایل، '
                           'خروجی‌های TXT/MD/SRT/DOCX/PDF در Downloads/VoiceAccept، ضبط بومی میکروفن ویندوز (waveIn بدون ffmpeg) و دیکود فایل با Media Foundation ویندوز، '
                           'دیالوگ بومی انتخاب فایل، ضبط زنده از طریق arecord/ffmpeg در لینوکس، رمزگشایی و پخش همهٔ فرمت‌ها با ffmpeg/ffplay سیستمی، '
                           'موتورهای بومی whisper.cpp (voicewhisper)، TinyASR (voicetinyasr) و audio.cpp (voiceaudiocpp) کنار فایل اجرایی، '
@@ -1011,6 +1034,146 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'مدل‌های نصب‌شده، تاریخچه، میان‌برها و واژه‌های دیکشنری با بازنشانی تنظیمات حذف نمی‌شوند.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+          ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // v2.2.0: compact tabbed Settings — 5 crisp tabs instead of one long list.
+  // ---------------------------------------------------------------------------
+  static const List<({String label, String icon})> _tabs = [
+    (label: 'عمومی', icon: 'settings'),
+    (label: 'مدل و موتور', icon: 'bolt'),
+    (label: 'دستگاه و حباب', icon: 'mic'),
+    (label: 'حریم خصوصی', icon: 'lock'),
+    (label: 'درباره', icon: 'check'),
+  ];
+
+  Widget _buildTabBar(BuildContext context, ColorScheme scheme) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(BentoSpace.page, 6, BentoSpace.page, 6),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (var i = 0; i < _tabs.length; i++)
+            _tabPill(i, _tabs[i].label, _tabs[i].icon, scheme),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabPill(int index, String label, String icon, ColorScheme scheme) {
+    final selected = _activeTab == index;
+    return Material(
+      color: selected ? scheme.primary.withValues(alpha: 0.14) : scheme.surface,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected ? scheme.primary.withValues(alpha: 0.55) : scheme.outlineVariant,
+          width: selected ? 1.2 : 1,
+        ),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () => setState(() => _activeTab = index),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(icon, size: 14, color: selected ? scheme.primary : scheme.onSurfaceVariant),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// v2.2.0: Smart Mixed Persian + English (fa.tzf) control card.
+  Widget _buildSmartMixedCard(
+    AppSettings settings,
+    ColorScheme scheme,
+    Widget Function(SettingsSection section, String label) resetButton,
+  ) {
+    final models = ref.watch(modelsProvider);
+    final selected = selectedModelOf(settings, models);
+    final judgeReady = MixedAsrCompanion.appliesTo(selected);
+    final companion = MixedAsrCompanion.findCompanion(models, judgeModelId: selected?.id);
+    final active = settings.smartMixedEnabled && judgeReady && !settings.lombaloBilingualEnabled;
+    return SectionCard(
+      icon: 'sparkles',
+      title: 'دوزبانهٔ هوشمند فارسی + انگلیسی (‎fa.tzf)',
+      subtitle: 'خط لولهٔ ترکیبی به سبک Dictagram: قاضی خط ‎fa.tzf + تشخیص زبان tinylid + «گوش دوم» انگلیسی',
+      trailing: resetButton(SettingsSection.engineAudio, 'مدل و موتور'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('حالت دوزبانهٔ هوشمند فعال باشد', style: TextStyle(fontSize: 12.8, fontWeight: FontWeight.w600)),
+            subtitle: const Text(
+                'با پک ‎fa.tzf (فارسی + انگلیسی ترکیبی) هر بخش از گفتار اول با tinylid و سپس با «قاضی خط» تعیین زبان می‌شود: '
+                'فارسی در خط فارسی و واژه‌های انگلیسی در خط لاتین نوشته می‌شوند. شکاف‌های کوتاهِ یک جمله با مدل انگلیسی '
+                '«گوش دوم» پر می‌شوند و بخش‌های جاافتادهٔ بلند دوباره خوانده می‌شوند.',
+                style: TextStyle(fontSize: 11)),
+            value: settings.smartMixedEnabled,
+            onChanged: (v) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(smartMixedEnabled: v)),
+          ),
+          const SizedBox(height: 2),
+          Wrap(
+            spacing: 5,
+            runSpacing: 4,
+            children: [
+              MiniTag(
+                judgeReady ? 'پک قاضی: ‎fa.tzf ✓' : 'پک قاضی: ‎fa.tzf انتخاب نشده',
+                judgeReady ? AppAccent.green : AppAccent.amber,
+                icon: judgeReady ? 'check' : 'warning',
+              ),
+              MiniTag(
+                companion != null
+                    ? 'همراه انگلیسی: ${MixedAsrCompanion.packFileName(companion.path)} ✓'
+                    : 'همراه انگلیسی: نصب نشده (‎en-ru-uk.tzf اختیاری)',
+                companion != null ? AppAccent.green : AppAccent.sky,
+                icon: companion != null ? 'check' : 'download',
+              ),
+              MiniTag(
+                active ? 'وضعیت: فعال' : 'وضعیت: غیرفعال',
+                active ? AppAccent.teal : scheme.onSurfaceVariant,
+                strong: active,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '• مدل انتخاب‌شده: ${selected?.displayName ?? '—'}\n'
+            '• حالت دوزبانهٔ هوشمند فقط با پک ‎fa.tzf (فارسی + انگلیسی ترکیبی) از TelegramMessenger/TinyASR اجرا می‌شود؛ '
+            '‎fa.tzf فارسی را در خط فارسی و انگلیسی را لاتین می‌نویسد و به همین دلیل «قاضی خط» است.\n'
+            '• پک همراه ‎en-ru-uk.tzf (یا ‎en-fa.tzf) اختیاری است و برای دقت بیشتر جمله‌های انگلیسی و آکسان فارسی '
+            'به‌عنوان «گوش دوم» استفاده می‌شود. بدون آن هم حالت هوشمند کار می‌کند.\n'
+            '• حالت «لومبالو دوزبانه» (کلید یک‌کلیکی استودیوی دیکته) جدا و مستقل است: مدل ‎en-fa لومبالو را با بایاس '
+            'اصطلاحات انگلیسی به‌کار می‌برد. هر دو حالت در تنظیمات می‌مانند و انتخاب با شماست.',
+            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant, height: 1.65),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'پک‌های ‎fa.tzf و ‎en-ru-uk.tzf از «مرکز مدل» (بالای فهرست) با یک لمس دانلود می‌شوند.',
+            style: TextStyle(fontSize: 10.8, color: scheme.primary, fontWeight: FontWeight.w600, height: 1.55),
           ),
         ],
       ),

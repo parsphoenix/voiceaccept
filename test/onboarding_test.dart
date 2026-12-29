@@ -28,9 +28,12 @@ void main() {
     // Next → step 2 (model download)
     await tester.tap(find.text('بعدی'));
     await tester.pumpAndSettle(const Duration(milliseconds: 400));
-    expect(find.textContaining('مدل آفلاین «لومبالو» را دانلود کنید'), findsOneWidget);
-    expect(find.text('دریافت لومبالو'), findsOneWidget);
-    expect(find.textContaining('لومبالو'), findsWidgets);
+    // v2.2.0: onboarding now recommends Telegram's official Persian + English
+    // Mixed pack (fa.tzf) and offers the optional en-ru-uk companion.
+    expect(find.textContaining('مدل آفلاین «فارسی + انگلیسی ترکیبی» را دانلود کنید'), findsOneWidget);
+    expect(find.text('دریافت مدل پیشنهادی (‎fa.tzf)'), findsOneWidget);
+    expect(find.textContaining('‎fa.tzf'), findsWidgets);
+    expect(find.textContaining('en-ru-uk'), findsWidgets);
 
     // Next → step 3 (keyboard)
     await tester.tap(find.text('بعدی'));

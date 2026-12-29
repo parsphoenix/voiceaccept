@@ -709,7 +709,8 @@ class _ModelHubScreenState extends ConsumerState<ModelHubScreen> {
         ),
         _curatedSectionHeader(
           title: 'TinyASR — فوق‌سریع، آفلاین کامل',
-          subtitle: '۶۳M پارامتر، ۲۹–۳۷ مگابایت، نقطه‌گذاری و حروف بزرگ؛ موتور بومی Rust (‎.tzf.gz) و audio.cpp (‎.gguf)',
+          subtitle: 'پیشنهاد اول: ‎fa.tzf (فارسی + انگلیسی ترکیبی) و همراه ‎en-ru-uk برای «دوزبانهٔ هوشمند»؛ '
+              '۶۳M پارامتر، ۲۹–۳۷ مگابایت، نقطه‌گذاری و حروف بزرگ؛ موتور بومی Rust (‎.tzf.gz) و audio.cpp (‎.gguf)',
           color: AppAccent.teal,
         ),
         for (final pack in curatedPacks.where((p) => p.section == 'tinyasr')) _buildCuratedCard(pack),

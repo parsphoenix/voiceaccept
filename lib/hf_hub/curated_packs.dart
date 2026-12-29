@@ -50,7 +50,47 @@ class CuratedPack {
 const List<CuratedPack> curatedPacks = [
   // -------------------------------------------------------------------------
   // TinyASR — فوق‌سریع (۶۳M پارامتر، ۳۰–۳۷ مگابایت، آفلاین کامل)
+  //
+  // v2.2.0: the official `fa.tzf` judge pack (Persian in Persian script +
+  // English words in Latin script) is the FIRST entry of the whole catalog —
+  // it is the recommended default in onboarding and the base of the Smart
+  // Mixed Persian + English mode. Its English companion `en-ru-uk.tzf` comes
+  // right below it.
   // -------------------------------------------------------------------------
+  CuratedPack(
+    id: 'tinyasr-fa-tzf',
+    section: 'tinyasr',
+    titleFa: 'TinyASR فارسی + انگلیسی ترکیبی — پیشنهادی (‎fa.tzf)',
+    subtitleFa: 'پک رسمی fa از TelegramMessenger/TinyASR — فارسی را در خط فارسی و واژه‌های انگلیسی را لاتین می‌نویسد؛ '
+        'پایهٔ حالت «دوزبانهٔ هوشمند» (منطق Dictagram) با موتور بومی Rust',
+    badge: 'پیشنهاد ویژه',
+    language: 'fa',
+    repoId: 'TelegramMessenger/TinyASR',
+    fileName: 'fa.tzf.gz',
+    approxSizeMb: 34.2,
+    noteFa: 'حدود ۳۴.۲ مگابایت؛ فایل ‎.tzf.gz هنگام بارگذاری خودکار باز می‌شود و با موتور بومی TinyASR (libtinyasr) '
+        'اجرا می‌شود. این پک ‎fa.tzf «قاضی خط» است: فارسی را فارسی و انگلیسی را لاتین می‌نویسد؛ با tinylid زبان را '
+        'تشخیص می‌دهد و در حالت «دوزبانهٔ هوشمند» با پک همراه انگلیسی (‎en-ru-uk.tzf یا ‎en-fa.tzf) شکاف‌ها را '
+        'پر می‌کند. برای دیکتهٔ فارسی + انگلیسیِ روان، انتخاب اول پیشنهادی است.',
+    tags: ['مناسب فارسی', 'پیشنهادی', 'دوزبانهٔ هوشمند', 'فوق‌سریع'],
+  ),
+  CuratedPack(
+    id: 'tinyasr-en-ru-uk-tzf',
+    section: 'tinyasr',
+    titleFa: 'TinyASR انگلیسی همراه — ‎en-ru-uk (گوش دوم هوشمند)',
+    subtitleFa: 'پک رسمی en-ru-uk از TelegramMessenger/TinyASR — همراه اختیاری و پیشنهادی کنار ‎fa.tzf برای '
+        'رونویسی دقیق‌تر جمله‌های انگلیسی (en + ru + uk)',
+    badge: 'همراه انگلیسی',
+    language: 'en',
+    repoId: 'TelegramMessenger/TinyASR',
+    fileName: 'en-ru-uk.tzf.gz',
+    approxSizeMb: 31.9,
+    noteFa: 'حدود ۳۱.۹ مگابایت؛ کنار ‎fa.tzf نصب کنید تا در حالت «دوزبانهٔ هوشمند»، متن‌های انگلیسی با مدل '
+        'اختصاصی انگلیسی رونویسی شوند، شکاف‌های انگلیسی داخل جملهٔ فارسی با «گوش دوم» پر شوند و آکسان فارسی '
+        'در جمله‌های انگلیسی درست تشخیص داده شود. نبودنش اجباری نیست: ‎fa.tzf همچنان انگلیسی را لاتین می‌نویسد '
+        'و در صورت نیاز به ‎en-fa.tzf برمی‌گردد.',
+    tags: ['انگلیسی', 'همراه پیشنهادی', 'فوق‌سریع'],
+  ),
   CuratedPack(
     id: 'tinyasr-en-fa-tzf',
     section: 'tinyasr',
@@ -80,20 +120,6 @@ const List<CuratedPack> curatedPacks = [
         'پک زبان‌های en و fa را گزارش می‌کند، پس جملات انگلیسی هم با tinylid تشخیص و لاتین نوشته می‌شوند '
         '(روی میزبان با صدای آزمایشی فارسی/انگلیسی/ترکیبی تست شد).',
     tags: ['مناسب فارسی', 'پیشنهادی', 'دقیق', 'فوق‌سریع'],
-  ),
-  CuratedPack(
-    id: 'tinyasr-fa-tzf',
-    section: 'tinyasr',
-    titleFa: 'TinyASR فارسی خالص — فوق‌سریع (‎.tzf.gz)',
-    subtitleFa: 'پک تک‌زبانهٔ fa (فارسی خالص) از TelegramMessenger/TinyASR — موتور بومی Rust',
-    badge: 'فوق‌سریع',
-    language: 'fa',
-    repoId: 'TelegramMessenger/TinyASR',
-    fileName: 'fa.tzf.gz',
-    approxSizeMb: 34.2,
-    noteFa: 'حدود ۳۴.۲ مگابایت؛ فارسی خالص با معماری Zapformer که فقط با موتور بومی TinyASR '
-        '(همین فایل ‎.tzf.gz) اجرا می‌شود — نسخهٔ GGUF برای این پک پشتیبانی نمی‌شود.',
-    tags: ['مناسب فارسی', 'فوق‌سریع'],
   ),
   CuratedPack(
     id: 'tinyasr-en-fa-gguf',

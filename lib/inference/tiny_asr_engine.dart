@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../core/app_exception.dart';
 import '../storage/models.dart';
 import 'inference_engine.dart';
+import 'mixed_asr_pipeline.dart';
 import 'tiny_asr_language.dart';
 import 'tinylid_code_switch.dart';
 
@@ -30,6 +31,12 @@ class TinyAsrEngine implements InferenceEngine {
 
   int _lidHandle = 0;
   bool _lidTried = false;
+
+  // v2.2.0: Smart Mixed companion (English) pack loaded next to the fa.tzf judge.
+  int _companionHandle = 0;
+  String _companionPath = '';
+  bool _companionTried = false;
+  List<String> _companionLanguages = const [];
 
   @override
   String get name => 'TinyASR (native .tzf.gz)';
@@ -80,6 +87,8 @@ class TinyAsrEngine implements InferenceEngine {
       _handle = handle;
       _modelId = model.id;
       _languages = langs;
+      _companionPath = (config.companionModelPath ?? '').trim();
+      _companionTried = false;
       _nativeInfo = 'TinyASR ${map['version'] ?? ''} · زبان‌ها: ${langs.join(', ')}';
     } on PlatformException catch (e) {
       throw AppException('بارگذاری مدل TinyASR ناموفق بود', detail: e.message);
@@ -138,11 +147,23 @@ class TinyAsrEngine implements InferenceEngine {
     required bool live,
     String? context,
     double contextScore = 0.0,
+  }) =>
+      _decodeNativeOn(_handle, samples, language,
+          beams: beams, live: live, context: context, contextScore: contextScore);
+
+  Future<InferenceResult> _decodeNativeOn(
+    int handle,
+    Float32List samples,
+    String language, {
+    required int beams,
+    required bool live,
+    String? context,
+    double contextScore = 0.0,
   }) async {
     final ctx = (context ?? '').trim();
     final score = EngineConfig.clampContextScore(contextScore);
     final args = <String, Object?>{
-      'handle': _handle,
+      'handle': handle,
       'samples': samples,
       'language': language,
       'beamSize': beams,
@@ -177,6 +198,121 @@ class TinyAsrEngine implements InferenceEngine {
     );
   }
 
+  /// v2.2.0: the loaded pack is the script judge (`fa.tzf`: `fa` only — it
+  /// writes Persian in Persian letters and English words in Latin letters).
+  bool get _isJudgePack => _languages.contains('fa') && !_languages.contains('en');
+
+  bool get _hasCompanion => _companionHandle != 0;
+
+  /// Loads the English companion pack (`en-ru-uk.tzf` / `en-fa.tzf`) once.
+  Future<bool> _ensureCompanion(String? path, int threads) async {
+    if (_companionHandle != 0) return true;
+    final target = (path ?? _companionPath).trim();
+    if (target.isEmpty) return false;
+    if (_companionTried && target == _companionPath) return false;
+    _companionPath = target;
+    _companionTried = true;
+    try {
+      final res = await _channel.invokeMethod<Map>('init', {
+        'path': target,
+        'threads': threads,
+      });
+      final map = (res ?? const {}).cast<Object?, Object?>();
+      final h = (map['handle'] as num?)?.toInt() ?? 0;
+      if (h == 0) return false;
+      final langs = <String>[];
+      final raw = map['languages'];
+      if (raw is List) {
+        for (final l in raw) {
+          if (l != null && l.toString().trim().isNotEmpty) langs.add(l.toString());
+        }
+      }
+      _companionHandle = h;
+      _companionLanguages = langs;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool _wantsEnglish(String language) {
+    final req = language.trim().toLowerCase();
+    return req == 'en' || req == 'english' || req == 'eng' || req == 'en-us' || req == 'en-gb';
+  }
+
+  static List<TranscriptionSegment> _segmentsOf(List<MixedWord> words) => [
+        for (final w in words)
+          if (w.text.trim().isNotEmpty)
+            TranscriptionSegment(
+              t0Ms: (w.start * 1000).round().clamp(0, 1 << 31),
+              t1Ms: (w.end * 1000).round().clamp(0, 1 << 31),
+              text: w.text.trim(),
+            ),
+      ];
+
+  /// v2.2.0: Dictagram-style Smart Mixed Persian + English over the `fa.tzf`
+  /// judge pack (with the English companion as second ear when installed).
+  Future<InferenceResult> _transcribeSmartMixed(
+    Float32List samples, {
+    required String language,
+    required String? resolved,
+    required bool wantsEnglish,
+    required int beams,
+    required String context,
+    required double contextScore,
+    required int threads,
+    required String? companionPath,
+    required Stopwatch stopwatch,
+  }) async {
+    await _ensureCompanion(companionPath, threads);
+    final runtime = _TinyAsrMixedRuntime(this, beams: beams, context: context, contextScore: contextScore);
+    final audioMs = (samples.length * 1000 / 16000).round();
+    if (resolved == null && wantsEnglish) {
+      // English-only request on a fa-only judge pack: the companion writes it.
+      if (runtime.supports('en')) {
+        final res = await runtime.decode(samples, 'en');
+        stopwatch.stop();
+        return InferenceResult(
+          text: res.text,
+          segments: _segmentsOf(res.words),
+          language: 'en',
+          elapsedMs: stopwatch.elapsedMilliseconds,
+          audioMs: audioMs,
+        );
+      }
+      throw AppException(
+        'این پک TinyASR زبان درخواستی را پشتیبانی نمی‌کند',
+        detail: TinyAsrLanguage.mismatchDetail(language, _languages),
+      );
+    }
+    final pipeline = MixedAsrPipeline(runtime, judgeLang: 'fa', latinFallback: 'en');
+    final hint = resolved ?? 'fa';
+    final sentence = await pipeline.sentence(samples, hint: hint);
+    if (sentence.words.isEmpty) {
+      // no VAD speech (or empty pass): fall back to the classic single decode
+      final res = await _decodeNativeOn(_handle, samples, hint,
+          beams: beams, live: false, context: context, contextScore: contextScore);
+      stopwatch.stop();
+      return InferenceResult(
+        text: res.text,
+        segments: res.segments,
+        language: res.language.isNotEmpty ? res.language : hint,
+        elapsedMs: stopwatch.elapsedMilliseconds,
+        audioMs: audioMs,
+      );
+    }
+    final latin = MixedAsr.latinShare(sentence.words.map((w) => w.text))?.share ?? 0.0;
+    final tag = sentence.lang == 'fa' && latin > 0.0 && latin < 1.0 ? 'fa-en' : sentence.lang;
+    stopwatch.stop();
+    return InferenceResult(
+      text: sentence.text,
+      segments: _segmentsOf(sentence.words),
+      language: tag,
+      elapsedMs: stopwatch.elapsedMilliseconds,
+      audioMs: audioMs,
+    );
+  }
+
   /// True for the modes that ask for automatic / mixed Persian+English.
   static bool isAutoMixedRequest(String language) {
     final req = language.trim().toLowerCase();
@@ -195,17 +331,40 @@ class TinyAsrEngine implements InferenceEngine {
     }
     if (samples.isEmpty) return const InferenceResult(text: '');
     final resolved = TinyAsrLanguage.resolve(language, _languages);
-    if (resolved == null) {
-      throw AppException(
-        'این پک TinyASR زبان درخواستی را پشتیبانی نمی‌کند',
-        detail: TinyAsrLanguage.mismatchDetail(language, _languages),
-      );
-    }
     final beams = config.beamSize <= 0 ? 1 : (config.beamSize > 16 ? 16 : config.beamSize);
     final context = (config.contextPhrases ?? '').trim();
     final contextScore = EngineConfig.clampContextScore(config.contextScore);
     final stopwatch = Stopwatch()..start();
+
     try {
+      // ---- v2.2.0: Smart Mixed Persian + English (fa.tzf judge + companion) --
+      final wantsEnglish = _wantsEnglish(language);
+      final smartMixed = config.smartMixedEnabled &&
+          !config.live &&
+          _isJudgePack &&
+          (isAutoMixedRequest(language) || resolved == 'fa' || (resolved == null && wantsEnglish));
+      if (smartMixed) {
+        return await _transcribeSmartMixed(
+          samples,
+          language: language,
+          resolved: resolved,
+          wantsEnglish: wantsEnglish,
+          beams: beams,
+          context: context,
+          contextScore: contextScore,
+          threads: config.threads,
+          companionPath: config.companionModelPath,
+          stopwatch: stopwatch,
+        );
+      }
+
+      if (resolved == null) {
+        throw AppException(
+          'این پک TinyASR زبان درخواستی را پشتیبانی نمی‌کند',
+          detail: TinyAsrLanguage.mismatchDetail(language, _languages),
+        );
+      }
+
       // ---- v1.5.0: real code-switching via tinylid ------------------------
       final baseLang = TinyAsrLanguage.resolve('fa', _languages);
       final enLang = TinyAsrLanguage.resolve('en', _languages);
@@ -253,11 +412,21 @@ class TinyAsrEngine implements InferenceEngine {
   Future<void> unload() async {
     final handle = _handle;
     final lid = _lidHandle;
+    final companion = _companionHandle;
     _handle = 0;
     _modelId = null;
     _languages = const [];
     _lidHandle = 0;
     _lidTried = false;
+    _companionHandle = 0;
+    _companionLanguages = const [];
+    _companionTried = false;
+    _companionPath = '';
+    if (companion != 0) {
+      try {
+        await _channel.invokeMethod('free', {'handle': companion});
+      } catch (_) {}
+    }
     if (lid != 0) {
       try {
         await _channel.invokeMethod('lidFree', {'handle': lid});
@@ -270,6 +439,94 @@ class TinyAsrEngine implements InferenceEngine {
       // non-Android host
     } catch (_) {
       // native free failures should never crash the UI
+    }
+  }
+}
+
+/// v2.2.0: [MixedAsrRuntime] over the Android channel — the judge (`fa.tzf`)
+/// handle and the optional English companion handle, tinylid detection and
+/// Silero VAD speech milliseconds (energy VAD fallback without tinylid).
+class _TinyAsrMixedRuntime implements MixedAsrRuntime {
+  final TinyAsrEngine engine;
+  final int beams;
+  final String context;
+  final double contextScore;
+
+  _TinyAsrMixedRuntime(this.engine, {required this.beams, required this.context, required this.contextScore});
+
+  @override
+  bool supports(String lang) {
+    if (lang == 'fa' && engine._languages.contains('fa')) return true;
+    return engine._hasCompanion && engine._companionLanguages.contains(lang);
+  }
+
+  @override
+  bool isJudgePack(String lang) => lang == 'fa' && engine._isJudgePack;
+
+  @override
+  Future<MixedLid?> detect(Float32List audio, List<String> candidates) async {
+    if (audio.isEmpty) return null;
+    final lid = await engine._ensureLid();
+    if (lid == 0) return null;
+    final probs = await engine._lidPredict(lid, audio, candidates.join(','));
+    if (probs.isEmpty) return null;
+    String? best;
+    var bestP = -1.0;
+    probs.forEach((k, v) {
+      if (candidates.contains(k) && v > bestP) {
+        bestP = v;
+        best = k;
+      }
+    });
+    if (best == null) return null;
+    return MixedLid(best!, bestP);
+  }
+
+  @override
+  Future<int> speechMs(Float32List audio) async {
+    if (audio.isEmpty) return 0;
+    final lid = await engine._ensureLid();
+    if (lid != 0) {
+      try {
+        final ms = await TinyAsrEngine._channel.invokeMethod<int>('lidSpeechMs', {
+          'handle': lid,
+          'samples': audio,
+        });
+        if (ms != null) return ms;
+      } catch (_) {
+        // fall through to the energy VAD
+      }
+    }
+    return MixedVad.speechMs(audio);
+  }
+
+  @override
+  Future<MixedDecodeResult> decode(Float32List audio, String lang) async {
+    final int handle;
+    if (lang == 'fa') {
+      handle = engine._handle;
+    } else if (engine._hasCompanion && engine._companionLanguages.contains(lang)) {
+      handle = engine._companionHandle;
+    } else {
+      handle = 0;
+    }
+    if (handle == 0 || audio.isEmpty) return MixedDecodeResult(text: '', language: lang);
+    try {
+      final res = await engine._decodeNativeOn(handle, audio, lang,
+          beams: beams, live: false, context: context, contextScore: contextScore);
+      final words = <MixedWord>[
+        for (final seg in res.segments)
+          if (seg.text.trim().isNotEmpty)
+            MixedWord(seg.text.trim(), start: seg.t0Ms / 1000.0, end: seg.t1Ms / 1000.0),
+      ];
+      return MixedDecodeResult(
+        text: res.text,
+        words: words,
+        confidence: null,
+        language: res.language.isEmpty ? lang : res.language,
+      );
+    } catch (_) {
+      return MixedDecodeResult(text: '', language: lang);
     }
   }
 }

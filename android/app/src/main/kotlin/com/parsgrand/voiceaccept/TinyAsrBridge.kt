@@ -191,6 +191,23 @@ class TinyAsrBridge(private val context: Context) : MethodChannel.MethodCallHand
                     }
                 }
             }
+            // v2.2.0: VAD speech milliseconds for the Smart Mixed pipeline.
+            "lidSpeechMs" -> {
+                val handle = call.argument<Number>("handle")?.toLong() ?: 0L
+                val samples = call.argument<FloatArray>("samples") ?: FloatArray(0)
+                if (handle == 0L || samples.isEmpty()) {
+                    result.success(0)
+                    return
+                }
+                executor.execute {
+                    val ms = try {
+                        TinyAsrNative.nativeLidSpeechMs(handle, samples)
+                    } catch (_: Throwable) {
+                        -1
+                    }
+                    main.post { result.success(if (ms < 0) 0 else ms) }
+                }
+            }
             else -> result.notImplemented()
         }
     }

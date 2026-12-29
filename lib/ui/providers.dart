@@ -34,6 +34,7 @@ import '../inference/file_transcriber.dart';
 import '../inference/inference_engine.dart';
 import '../inference/live_streaming_decoder.dart';
 import '../inference/lombalo_bilingual.dart';
+import '../inference/mixed_asr_pipeline.dart';
 import '../inference/memory_guard.dart';
 import '../inference/model_format_router.dart';
 import '../inference/streaming_coordinator.dart';
@@ -1260,6 +1261,13 @@ class DictationController extends Notifier<DictationState> {
 
   EngineConfig _engineConfig(AppSettings s, {bool live = false}) {
     final lombalo = s.lombaloBilingualEnabled;
+    // v2.2.0: Smart Mixed Persian + English applies when the official fa.tzf
+    // judge pack is the selected TinyASR model (and the Lombalo mode is off).
+    final selected = _selectedModel(s);
+    final smartMixed = s.smartMixedEnabled && !lombalo && MixedAsrCompanion.appliesTo(selected);
+    final companionPath = smartMixed
+        ? MixedAsrCompanion.companionPath(ref.read(modelsProvider), judgeModelId: selected?.id)
+        : null;
     final useContext = lombalo || s.tinyAsrContextBiasEnabled;
     String? context;
     var contextScore = 0.0;
@@ -1282,6 +1290,8 @@ class DictationController extends Notifier<DictationState> {
       tinylidEnabled: s.tinyAsrTinylidEnabled,
       contextPhrases: context,
       contextScore: contextScore,
+      smartMixedEnabled: smartMixed,
+      companionModelPath: companionPath,
     );
   }
 

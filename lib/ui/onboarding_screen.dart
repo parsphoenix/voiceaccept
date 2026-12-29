@@ -47,13 +47,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
-  /// v1.6.0: onboarding recommends and downloads **Lombalo** (لومبالو — فارسی
-  /// دقیق، ‎.tzf، ۳۴٫۶MB) instead of Whisper packs.
+  /// v2.2.0: onboarding recommends Telegram's official **Persian + English
+  /// Mixed** pack `fa.tzf` (the judge pack of the Smart Mixed mode) as the
+  /// primary download and use recommendation, with the optional English
+  /// companion `en-ru-uk.tzf` offered right below it.
   CuratedPack _recommendedPack() {
     return curatedPacks.firstWhere(
-      (p) => p.id == 'lombalo-persian-tzf',
+      (p) => p.id == 'tinyasr-fa-tzf',
       orElse: () => curatedPacks.firstWhere((p) => p.section == 'tinyasr', orElse: () => curatedPacks.first),
     );
+  }
+
+  /// v2.2.0: optional English companion (`en-ru-uk.tzf`) for the second ear.
+  CuratedPack? _companionPack() {
+    for (final p in curatedPacks) {
+      if (p.id == 'tinyasr-en-ru-uk-tzf') return p;
+    }
+    return null;
   }
 
   Future<void> _downloadRecommended(CuratedPack pack) async {
@@ -165,9 +175,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   _step(
                     context,
                     stepIndex: 1,
-                    title: '۲. مدل آفلاین «لومبالو» را دانلود کنید',
-                    subtitle: 'لومبالو فاین‌تون فارسی TinyASR با دقت بالا (WER خودگزارش‌شدهٔ ۴.۹۹٪) و بسیار سریع روی CPU گوشی است؛ '
-                        'فارسی و انگلیسی را پشتیبانی می‌کند و بعداً می‌توانید از «مدل‌ها» مدل دیگری هم دانلود کنید.',
+                    title: '۲. مدل آفلاین «فارسی + انگلیسی ترکیبی» را دانلود کنید',
+                    subtitle: 'پک رسمی ‎fa.tzf از TelegramMessenger/TinyASR پیشنهاد اول ماست: فارسی را فارسی و واژه‌های انگلیسی را '
+                        'لاتین می‌نویسد، بسیار سریع روی CPU گوشی است و پایهٔ حالت «دوزبانهٔ هوشمند» است. '
+                        'اگر جمله‌های انگلیسی هم زیاد دارید، پک همراه ‎en-ru-uk.tzf (اختیاری) دقت «گوش دوم» انگلیسی را بهتر می‌کند.',
                     child: Column(
                       children: [
                         BentoCard(
@@ -202,13 +213,28 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                                   style: TextStyle(fontSize: 10.6, color: scheme.onSurfaceVariant, height: 1.6)),
                               const SizedBox(height: 10),
                               GradientPillButton(
-                                label: 'دریافت لومبالو',
+                                label: 'دریافت مدل پیشنهادی (‎fa.tzf)',
                                 icon: 'download',
                                 loading: _downloading,
                                 expanded: true,
                                 height: 42,
                                 onPressed: _downloading ? null : () => _downloadRecommended(pack),
                               ),
+                              if (_companionPack() != null) ...[
+                                const SizedBox(height: 8),
+                                TonalPillButton(
+                                  label: 'دریافت پک همراه انگلیسی ‎en-ru-uk (اختیاری)',
+                                  icon: 'download',
+                                  expanded: true,
+                                  onPressed: _downloading ? null : () => _downloadRecommended(_companionPack()!),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                    '‎en-ru-uk.tzf (~${Fmt.persianDigits(_companionPack()!.approxSizeMb.round().toString())} MB) '
+                                    'برای دقت بیشتر جمله‌های انگلیسی و آکسان فارسی در حالت «دوزبانهٔ هوشمند» است؛ بدون آن هم ‎fa.tzf کار می‌کند.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant, height: 1.6)),
+                              ],
                             ],
                           ),
                         ),

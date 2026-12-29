@@ -10,6 +10,7 @@ import '../core/app_exception.dart';
 import '../storage/models.dart';
 import '../system_integration/desktop_support.dart';
 import 'inference_engine.dart';
+import 'mixed_asr_pipeline.dart';
 import 'tiny_asr_language.dart';
 
 typedef FileExistsCheck = bool Function(String path);
@@ -554,6 +555,13 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
   List<String> _languages = const [];
   String _info = '';
 
+  // v2.2.0: Smart Mixed companion (English) pack next to the fa.tzf judge.
+  Pointer<Void> _companionHandle = nullptr;
+  String _companionPath = '';
+  bool _companionTried = false;
+  List<String> _companionLanguages = const [];
+  String _pendingCompanionPath = '';
+
   DesktopTinyAsrFfiEngine({
     DesktopPlatformSupport? support,
     this.libraries,
@@ -647,12 +655,113 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
       final langJson = _safeHandleString(_languagesFn, _handle) ?? '[]';
       _languages = DesktopEngineJson.parseLanguageList(langJson);
       _info = 'TinyASR ${_version != null ? _version!() : ''} · زبان‌ها: ${_languages.join(', ')}';
+      _pendingCompanionPath = (config.companionModelPath ?? '').trim();
+      _companionTried = false;
     } on AppException {
       rethrow;
     } catch (e) {
       throw AppException('بارگذاری کتابخانهٔ بومی TinyASR ناموفق بود', detail: '$e');
     }
   }
+
+  bool get _isJudgePack => _languages.contains('fa') && !_languages.contains('en');
+
+  static bool _wantsEnglish(String language) {
+    final req = language.trim().toLowerCase();
+    return req == 'en' || req == 'english' || req == 'eng' || req == 'en-us' || req == 'en-gb';
+  }
+
+  /// v2.2.0: loads the English companion pack (en-ru-uk.tzf / en-fa.tzf) once.
+  Future<bool> _ensureCompanion(String? path, int threads) async {
+    if (_companionHandle != nullptr) return true;
+    final target = (path ?? _pendingCompanionPath).trim();
+    if (target.isEmpty || _transcribeJson == null || _init == null) return false;
+    if (_companionTried && target == _companionPath) return false;
+    _companionPath = target;
+    _companionTried = true;
+    try {
+      final file = File(target);
+      if (!await file.exists()) return false;
+      final vad = sileroVadPathOverride ?? DesktopEngineLibraries.findSileroVad(modelPath: target);
+      if (vad == null) return false;
+      final modelPath = await DesktopTinyAsrFiles.resolvePackPath(target);
+      final asrPtr = modelPath.toNativeUtf8();
+      final vadPtr = vad.toNativeUtf8();
+      Pointer<Void> handle;
+      try {
+        handle = _init!(asrPtr, vadPtr, threads > 0 ? threads : 4);
+      } finally {
+        malloc.free(asrPtr);
+        malloc.free(vadPtr);
+      }
+      if (handle == nullptr) return false;
+      _companionHandle = handle;
+      final langJson = _safeHandleString(_languagesFn, handle) ?? '[]';
+      _companionLanguages = DesktopEngineJson.parseLanguageList(langJson);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// One full-context decode on [handle] (judge or companion), for the
+  /// Smart Mixed pipeline.
+  MixedDecodeResult _decodeMixed(Pointer<Void> handle, Float32List samples, String lang,
+      {required int beams, required String ctx, required double ctxScore}) {
+    if (handle == nullptr || _transcribeJson == null || samples.isEmpty) {
+      return MixedDecodeResult(text: '', language: lang);
+    }
+    final n = samples.length;
+    final buf = malloc<Float>(n);
+    final langPtr = lang.toNativeUtf8();
+    try {
+      for (var i = 0; i < n; i++) {
+        buf[i] = samples[i];
+      }
+      final useCtx = ctx.isNotEmpty && ctxScore > 0 && _transcribeCtxJson != null;
+      Pointer<Utf8>? ctxPtr;
+      if (useCtx) {
+        final clipped = ctx.length > 4000 ? ctx.substring(0, 4000) : ctx;
+        ctxPtr = clipped.toNativeUtf8();
+      }
+      final Pointer<Utf8> outPtr;
+      try {
+        outPtr = useCtx
+            ? _transcribeCtxJson!(handle, buf, n, langPtr, beams, ctxPtr!, ctxScore)
+            : _transcribeJson!(handle, buf, n, langPtr, beams);
+      } finally {
+        if (ctxPtr != null) malloc.free(ctxPtr);
+      }
+      final json = outPtr == nullptr ? '{}' : outPtr.toDartString();
+      final parsed = DesktopEngineJson.parseTinyAsr(json, fallbackLanguage: lang);
+      final words = <MixedWord>[
+        for (final seg in parsed.segments)
+          if (seg.text.trim().isNotEmpty)
+            MixedWord(seg.text.trim(), start: seg.t0Ms / 1000.0, end: seg.t1Ms / 1000.0),
+      ];
+      return MixedDecodeResult(
+        text: parsed.text,
+        words: words,
+        confidence: null,
+        language: parsed.language.isEmpty ? lang : parsed.language,
+      );
+    } catch (_) {
+      return MixedDecodeResult(text: '', language: lang);
+    } finally {
+      malloc.free(buf);
+      malloc.free(langPtr);
+    }
+  }
+
+  static List<TranscriptionSegment> _segmentsOf(List<MixedWord> words) => [
+        for (final w in words)
+          if (w.text.trim().isNotEmpty)
+            TranscriptionSegment(
+              t0Ms: (w.start * 1000).round().clamp(0, 1 << 31),
+              t1Ms: (w.end * 1000).round().clamp(0, 1 << 31),
+              text: w.text.trim(),
+            ),
+      ];
 
   @override
   Future<InferenceResult> transcribe(
@@ -666,58 +775,120 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
     }
     if (samples.isEmpty) return const InferenceResult(text: '');
     final resolved = TinyAsrLanguage.resolve(language, _languages);
-    if (resolved == null) {
-      throw AppException(
-        'این پک TinyASR زبان درخواستی را پشتیبانی نمی‌کند',
-        detail: TinyAsrLanguage.mismatchDetail(language, _languages),
-      );
-    }
     final stopwatch = Stopwatch()..start();
-    final n = samples.length;
-    final buf = malloc<Float>(n);
-    final langPtr = resolved.toNativeUtf8();
+    final beams = config.beamSize <= 0 ? 1 : (config.beamSize > 16 ? 16 : config.beamSize);
+    final ctx = (config.contextPhrases ?? '').trim();
+    final ctxScore = EngineConfig.clampContextScore(config.contextScore);
+    final audioMs = (samples.length * 1000 / 16000).round();
+
     try {
-      for (var i = 0; i < n; i++) {
-        buf[i] = samples[i];
+      // ---- v2.2.0: Smart Mixed Persian + English (fa.tzf judge + companion) --
+      final wantsEnglish = _wantsEnglish(language);
+      final smartMixed = config.smartMixedEnabled &&
+          !config.live &&
+          _isJudgePack &&
+          (MixedAsr.isAutoMixedRequest(language) || resolved == 'fa' || (resolved == null && wantsEnglish));
+      if (smartMixed) {
+        await _ensureCompanion(config.companionModelPath, config.threads);
+        final runtime = _DesktopMixedRuntime(this, beams: beams, context: ctx, contextScore: ctxScore);
+        if (resolved == null) {
+          // English-only request on a fa-only judge pack: the companion writes it.
+          if (!runtime.supports('en')) {
+            throw AppException(
+              'این پک TinyASR زبان درخواستی را پشتیبانی نمی‌کند',
+              detail: TinyAsrLanguage.mismatchDetail(language, _languages),
+            );
+          }
+          final en = await runtime.decode(samples, 'en');
+          stopwatch.stop();
+          return InferenceResult(
+            text: en.text,
+            segments: _segmentsOf(en.words),
+            language: 'en',
+            elapsedMs: stopwatch.elapsedMilliseconds,
+            audioMs: audioMs,
+          );
+        }
+        final pipeline = MixedAsrPipeline(runtime, judgeLang: 'fa', latinFallback: 'en');
+        final sentence = await pipeline.sentence(samples, hint: resolved);
+        if (sentence.words.isNotEmpty) {
+          final latin = MixedAsr.latinShare(sentence.words.map((w) => w.text))?.share ?? 0.0;
+          final tag = sentence.lang == 'fa' && latin > 0.0 && latin < 1.0 ? 'fa-en' : sentence.lang;
+          stopwatch.stop();
+          return InferenceResult(
+            text: sentence.text,
+            segments: _segmentsOf(sentence.words),
+            language: tag,
+            elapsedMs: stopwatch.elapsedMilliseconds,
+            audioMs: audioMs,
+          );
+        }
+        // no VAD speech: fall through to the classic decode below
       }
-      final beams = config.beamSize <= 0 ? 1 : (config.beamSize > 16 ? 16 : config.beamSize);
-      final ctx = (config.contextPhrases ?? '').trim();
-      final ctxScore = EngineConfig.clampContextScore(config.contextScore);
-      final useCtx = ctx.isNotEmpty && ctxScore > 0 && _transcribeCtxJson != null;
-      Pointer<Utf8>? ctxPtr;
-      if (useCtx) {
-        final clipped = ctx.length > 4000 ? ctx.substring(0, 4000) : ctx;
-        ctxPtr = clipped.toNativeUtf8();
+
+      if (resolved == null) {
+        throw AppException(
+          'این پک TinyASR زبان درخواستی را پشتیبانی نمی‌کند',
+          detail: TinyAsrLanguage.mismatchDetail(language, _languages),
+        );
       }
-      final Pointer<Utf8> outPtr;
+      final n = samples.length;
+      final buf = malloc<Float>(n);
+      final langPtr = resolved.toNativeUtf8();
       try {
-        outPtr = useCtx
-            ? _transcribeCtxJson!(_handle, buf, n, langPtr, beams, ctxPtr!, ctxScore)
-            : _transcribeJson!(_handle, buf, n, langPtr, beams);
+        for (var i = 0; i < n; i++) {
+          buf[i] = samples[i];
+        }
+        final useCtx = ctx.isNotEmpty && ctxScore > 0 && _transcribeCtxJson != null;
+        Pointer<Utf8>? ctxPtr;
+        if (useCtx) {
+          final clipped = ctx.length > 4000 ? ctx.substring(0, 4000) : ctx;
+          ctxPtr = clipped.toNativeUtf8();
+        }
+        final Pointer<Utf8> outPtr;
+        try {
+          outPtr = useCtx
+              ? _transcribeCtxJson!(_handle, buf, n, langPtr, beams, ctxPtr!, ctxScore)
+              : _transcribeJson!(_handle, buf, n, langPtr, beams);
+        } finally {
+          if (ctxPtr != null) malloc.free(ctxPtr);
+        }
+        stopwatch.stop();
+        final json = outPtr == nullptr ? '{}' : outPtr.toDartString();
+        final parsed = DesktopEngineJson.parseTinyAsr(json, fallbackLanguage: resolved);
+        if (parsed.error.isNotEmpty && parsed.text.isEmpty) {
+          throw AppException('رونویسی TinyASR ناموفق بود', detail: parsed.error);
+        }
+        return InferenceResult(
+          text: parsed.text,
+          segments: parsed.segments,
+          language: parsed.language.isNotEmpty ? parsed.language : resolved,
+          elapsedMs: stopwatch.elapsedMilliseconds,
+          audioMs: audioMs,
+        );
       } finally {
-        if (ctxPtr != null) malloc.free(ctxPtr);
+        malloc.free(buf);
+        malloc.free(langPtr);
       }
-      stopwatch.stop();
-      final json = outPtr == nullptr ? '{}' : outPtr.toDartString();
-      final parsed = DesktopEngineJson.parseTinyAsr(json, fallbackLanguage: resolved);
-      if (parsed.error.isNotEmpty && parsed.text.isEmpty) {
-        throw AppException('رونویسی TinyASR ناموفق بود', detail: parsed.error);
-      }
-      return InferenceResult(
-        text: parsed.text,
-        segments: parsed.segments,
-        language: parsed.language.isNotEmpty ? parsed.language : resolved,
-        elapsedMs: stopwatch.elapsedMilliseconds,
-        audioMs: (samples.length * 1000 / 16000).round(),
-      );
-    } finally {
-      malloc.free(buf);
-      malloc.free(langPtr);
+    } on AppException {
+      rethrow;
+    } catch (e) {
+      throw AppException('رونویسی TinyASR ناموفق بود', detail: '$e');
     }
   }
 
   @override
   Future<void> unload() async {
+    if (_companionHandle != nullptr && _free != null) {
+      try {
+        _free!(_companionHandle);
+      } catch (_) {}
+    }
+    _companionHandle = nullptr;
+    _companionLanguages = const [];
+    _companionTried = false;
+    _companionPath = '';
+    _pendingCompanionPath = '';
     if (_handle != nullptr && _free != null) {
       try {
         _free!(_handle);
@@ -726,6 +897,47 @@ class DesktopTinyAsrFfiEngine implements InferenceEngine {
     _handle = nullptr;
     _modelId = null;
     _languages = const [];
+  }
+}
+
+/// v2.2.0: [MixedAsrRuntime] for the desktop FFI engine. The desktop library
+/// of this release has no tinylid binding, so `detect` is unavailable (the
+/// script ratio of the fa.tzf judge decides the language) and speech length
+/// comes from the shared energy VAD.
+class _DesktopMixedRuntime implements MixedAsrRuntime {
+  final DesktopTinyAsrFfiEngine engine;
+  final int beams;
+  final String context;
+  final double contextScore;
+
+  _DesktopMixedRuntime(this.engine, {required this.beams, required this.context, required this.contextScore});
+
+  @override
+  bool supports(String lang) {
+    if (lang == 'fa' && engine._languages.contains('fa')) return true;
+    return engine._companionHandle != nullptr && engine._companionLanguages.contains(lang);
+  }
+
+  @override
+  bool isJudgePack(String lang) => lang == 'fa' && engine._isJudgePack;
+
+  @override
+  Future<MixedLid?> detect(Float32List audio, List<String> candidates) async => null;
+
+  @override
+  Future<int> speechMs(Float32List audio) async => MixedVad.speechMs(audio);
+
+  @override
+  Future<MixedDecodeResult> decode(Float32List audio, String lang) async {
+    final Pointer<Void> handle;
+    if (lang == 'fa') {
+      handle = engine._handle;
+    } else if (engine._companionHandle != nullptr && engine._companionLanguages.contains(lang)) {
+      handle = engine._companionHandle;
+    } else {
+      return MixedDecodeResult(text: '', language: lang);
+    }
+    return engine._decodeMixed(handle, audio, lang, beams: beams, ctx: context, ctxScore: contextScore);
   }
 }
 

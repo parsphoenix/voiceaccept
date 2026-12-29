@@ -209,6 +209,9 @@ void main() {
       await tester.tap(find.text('تنظیمات').last);
       await tester.pump(const Duration(milliseconds: 400));
       expect(tester.takeException(), isNull);
+      // v2.2.0: desktop setup/device cards live in the «دستگاه و حباب» tab.
+      await tester.tap(find.text('دستگاه و حباب'));
+      await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.text('راه‌اندازی اندروید'), findsNothing);
       expect(find.textContaining('راه‌اندازی دسکتاپ'), findsOneWidget);
@@ -226,8 +229,11 @@ void main() {
       expect(find.text('فقط اندروید'), findsWidgets);
       expect(find.text('این بخش روی دسکتاپ غیرفعال است'), findsOneWidget);
       // No Android-only switches on desktop.
-      expect(find.byType(SwitchListTile), findsWidgets); // unrelated engine switches still exist
       expect(find.text('کاشی تنظیمات سریع'), findsNothing);
+      // v2.2.0: the engine switches live on the «مدل و موتور» tab.
+      await tester.tap(find.text('مدل و موتور'));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(SwitchListTile), findsWidgets); // unrelated engine switches still exist
       expect(tester.takeException(), isNull);
     });
 

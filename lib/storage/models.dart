@@ -644,6 +644,12 @@ class AppSettings {
   final bool tinyAsrContextBiasEnabled;
   final double tinyAsrContextScore;
 
+  /// v2.2.0: Smart Mixed Persian + English (Dictagram-style) for the official
+  /// `fa.tzf` judge pack: script-aware language choice, English companion
+  /// second ear and gap filling. Default on — only used when `fa.tzf` is the
+  /// selected TinyASR model (and the Lombalo mode is off).
+  final bool smartMixedEnabled;
+
   // Audio / VAD / streaming
   final bool vadEnabled;
   final double vadThreshold;
@@ -824,6 +830,7 @@ class AppSettings {
     this.tinyAsrTinylidEnabled = true,
     this.tinyAsrContextBiasEnabled = false,
     this.tinyAsrContextScore = 1.5,
+    this.smartMixedEnabled = true,
     this.vadEnabled = true,
     this.vadThreshold = 0.018,
     this.vadSilenceMs = 700,
@@ -911,6 +918,7 @@ class AppSettings {
     bool? tinyAsrTinylidEnabled,
     bool? tinyAsrContextBiasEnabled,
     double? tinyAsrContextScore,
+    bool? smartMixedEnabled,
     bool? vadEnabled,
     double? vadThreshold,
     int? vadSilenceMs,
@@ -999,6 +1007,7 @@ class AppSettings {
       tinyAsrTinylidEnabled: tinyAsrTinylidEnabled ?? this.tinyAsrTinylidEnabled,
       tinyAsrContextBiasEnabled: tinyAsrContextBiasEnabled ?? this.tinyAsrContextBiasEnabled,
       tinyAsrContextScore: tinyAsrContextScore ?? this.tinyAsrContextScore,
+      smartMixedEnabled: smartMixedEnabled ?? this.smartMixedEnabled,
       vadEnabled: vadEnabled ?? this.vadEnabled,
       vadThreshold: vadThreshold ?? this.vadThreshold,
       vadSilenceMs: vadSilenceMs ?? this.vadSilenceMs,
@@ -1092,6 +1101,7 @@ class AppSettings {
         'tinyAsrTinylidEnabled': tinyAsrTinylidEnabled,
         'tinyAsrContextBiasEnabled': tinyAsrContextBiasEnabled,
         'tinyAsrContextScore': tinyAsrContextScore,
+        'smartMixedEnabled': smartMixedEnabled,
         'vadEnabled': vadEnabled,
         'vadThreshold': vadThreshold,
         'vadSilenceMs': vadSilenceMs,
@@ -1198,6 +1208,7 @@ class AppSettings {
       tinyAsrTinylidEnabled: _bool(json['tinyAsrTinylidEnabled'], d.tinyAsrTinylidEnabled),
       tinyAsrContextBiasEnabled: _bool(json['tinyAsrContextBiasEnabled'], d.tinyAsrContextBiasEnabled),
       tinyAsrContextScore: _double(json['tinyAsrContextScore'], d.tinyAsrContextScore),
+      smartMixedEnabled: _bool(json['smartMixedEnabled'], d.smartMixedEnabled),
       vadEnabled: _bool(json['vadEnabled'], d.vadEnabled),
       vadThreshold: _double(json['vadThreshold'], d.vadThreshold),
       vadSilenceMs: _int(json['vadSilenceMs'], d.vadSilenceMs).clamp(150, 5000),
@@ -1303,6 +1314,7 @@ class AppSettings {
           quietBoost: d.quietBoost,
           micSensitivity: d.micSensitivity,
           noiseReduction: d.noiseReduction,
+          smartMixedEnabled: d.smartMixedEnabled,
         );
       case SettingsSection.languageAppearance:
         return copyWith(

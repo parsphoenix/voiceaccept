@@ -27,20 +27,20 @@ void main() {
   });
 
   group('v2.0.3 version', () {
-    test('AppVersion is 2.1.1+19 and matches pubspec, About text, Runner.rc, build script', () {
-      expect(AppVersion.version, '2.1.1');
-      expect(AppVersion.build, 19);
-      expect(AppVersion.full, '2.1.1+19');
+    test('AppVersion is 2.2.0+20 and matches pubspec, About text, Runner.rc, build script', () {
+      expect(AppVersion.version, '2.2.0');
+      expect(AppVersion.build, 20);
+      expect(AppVersion.full, '2.2.0+20');
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.1.1+19'));
+      expect(pubspec, contains('version: 2.2.0+20'));
       final settings = File('lib/ui/settings_screen.dart').readAsStringSync();
-      expect(settings, contains('VoiceAccept 2.1.1'));
-      expect(settings, contains('نسخهٔ 2.1.1 (build 19)'));
+      expect(settings, contains('VoiceAccept 2.2.0'));
+      expect(settings, contains('نسخهٔ 2.2.0 (build 20)'));
       final rc = File('windows/runner/Runner.rc').readAsStringSync();
-      expect(rc, contains('#define VERSION_AS_NUMBER 2,1,1,19'));
-      expect(rc, contains('#define VERSION_AS_STRING "2.1.1"'));
+      expect(rc, contains('#define VERSION_AS_NUMBER 2,2,0,20'));
+      expect(rc, contains('#define VERSION_AS_STRING "2.2.0"'));
       final buildSh = File('build-apk.sh').readAsStringSync();
-      expect(buildSh, contains('VERSION=2.1.1'));
+      expect(buildSh, contains('VERSION=2.2.0'));
     });
 
     test('v2.1.1+19 is not older than release v2.1.1 and v2.1.0 sees the update', () {
@@ -177,7 +177,7 @@ void main() {
       StartupLog.beginRun(now: DateTime(2026, 12, 29, 2, 3, 4, 5), file: logFile);
       StartupLog.log('self-check: probing whisper at C:\\App\\voicewhisper.dll');
       final content = logFile.readAsStringSync();
-      expect(content, contains('===== VoiceAccept 2.1.1+19 startup 2026-12-29 02:03:04.005'));
+      expect(content, contains('===== VoiceAccept 2.2.0+20 startup 2026-12-29 02:03:04.005'));
       expect(content, contains('self-check: probing whisper at C:\\App\\voicewhisper.dll'));
     });
   });

@@ -55,6 +55,9 @@ object TinyAsrNative {
         useVad: Boolean,
     ): String
     external fun nativeLidDetectJson(handle: Long, samples: FloatArray, candidates: String?, useVad: Boolean): String
+
+    /** v2.2.0: milliseconds of Silero-VAD speech inside [samples] (tinylid_speech). Negative when unavailable. */
+    external fun nativeLidSpeechMs(handle: Long, samples: FloatArray): Int
 }
 
 /**
