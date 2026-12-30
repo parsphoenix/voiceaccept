@@ -42,10 +42,10 @@
 | فایل | پلتفرم | حجم | SHA-256 |
 |---|---|---|---|
 | `VoiceAccept-v2.2.1-release.apk` | Android (arm64-v8a + armeabi-v7a) | ۳۳٫۴۴ مگابایت (33,439,854 بایت) | `ad314f7a1ec9614e09978e4a2de1d5c7a3d76e2b9fc6d91c9fd47d87ba5a73d6` |
-| `VoiceAccept-v2.2.1-windows-x64-Setup.exe` | Windows 10+ x64 | DESKTOP_SETUP_PLACEHOLDER | DESKTOP_SETUP_SHA_PLACEHOLDER |
-| `VoiceAccept-v2.2.1-windows-x64.zip` | Windows 10+ x64 | DESKTOP_ZIP_PLACEHOLDER | DESKTOP_ZIP_SHA_PLACEHOLDER |
-| `VoiceAccept-v2.2.1-linux-x64.tar.gz` | Linux x64 | LINUX_TAR_PLACEHOLDER | LINUX_TAR_SHA_PLACEHOLDER |
-| `SHA256SUMS.txt` | — | SUMS_SIZE_PLACEHOLDER | SUMS_SHA_PLACEHOLDER |
+| `VoiceAccept-v2.2.1-windows-x64-Setup.exe` | Windows 10+ x64 | ۲۱٫۵۶ مگابایت (21,556,022 بایت) | `bdb2accb7f19fdbbcbf111c8b32874796206316ee35ceef4b1f0952b843e13dc` |
+| `VoiceAccept-v2.2.1-windows-x64.zip` | Windows 10+ x64 | ۲۵٫۷۷ مگابایت (25,767,818 بایت) | `348e5737272a861bf35a06705b0834b1ddb14bab5e4064348c1e1cdd02c78ff2` |
+| `VoiceAccept-v2.2.1-linux-x64.tar.gz` | Linux x64 | ۲۳٫۵۵ مگابایت (23,554,903 بایت) | `644dccc1699de37a08f1baa9a25379a7532db68f3360b9c46ee4880baf5eb182` |
+| `SHA256SUMS.txt` | — | ۴۰۷ بایت | `aed2634bf74675a9eb11a0bd22cb99d05475da483d2ec379604b3a65c84f7551` |
 
 - APK: `minSdk 24` · `targetSdk 34` · `compileSdk 36` · `extractNativeLibs=true` · امضای `v1+v2+v3` با همان کلید (`6c44ef48…be4e`) · بدون سرویس Accessibility.
 - بسته‌های دسکتاپ کم‌حجم‌اند (بدون `ffmpeg`، x86-64 بدون AVX/AVX2)؛ `Setup.exe` نصب‌کنندهٔ per-user بدون Admin/UAC است.
@@ -55,7 +55,7 @@
 - `flutter analyze --no-fatal-infos`: بدون خطا و هشدار (۳۰ info سبک از قبل موجود).
 - `flutter test`: همهٔ **۶۱۹** تست سبز، شامل ۳۱ تست خط لولهٔ `mixed_asr_pipeline` و ۱۵ تست جدید `v221_features_test` (نسخه، `accurateBeam=4`، تبدیل `beam<=0` به ۴ و سکوت ۰٫۴ ثانیه در JNI/C، اتصال tinylid دسکتاپ، تلاش دوبارهٔ برش کوتاه‌تر و fallback قاضی در `fillHoles`، پر شدن حفره‌ها بدون پک همراه، حذف چیپ Lombalo و دکمهٔ اشتراک از صفحهٔ اول، کنتراست SnackBar در تم تیره/روشن، کارت جفت در مرکز مدل با دانلود یک‌ضربه‌ای، نشان «هر دو فعال» و «فعال‌سازی با هم»).
 - APK واقعی `2.2.1+21` ساخته و بررسی شد: `versionCode=21`، `versionName=2.2.1`، امضای یکسان `6c44ef48…be4e`، وجود نماد `Java_…_nativeLidSpeechMs` در هر دو ABI و نبود Accessibility در مانیفست.
-- بیلدهای ویندوز و لینوکس در GitHub Actions (گردش‌کار Build Desktop v4) ساخته شدند و هر پنج فایل با HTTP 200 و SHA-256 مطابق `SHA256SUMS.txt` تأیید شدند.
+- بیلدهای ویندوز و لینوکس در GitHub Actions (گردش‌کار Build Desktop v4، اجرای موفق `52641666549`؛ جاب‌های Linux و Windows و SHA256SUMS سبز) ساخته شدند؛ هر پنج فایل با HTTP 200 دانلود و SHA-256 آن‌ها با `SHA256SUMS.txt` و digest ریلیز تطبیق کامل داشت. بستهٔ لینوکس و ZIP ویندوز بدون `ffmpeg` هستند و هر دو شامل `voicetinyasr` و `data/flutter_assets/assets/models/tinylid.bin` + `silero_vad.onnx`؛ `data/app.so` هر دو بسته شامل خط لولهٔ `MixedAsrPipeline` و کارت جفت `smart-mixed-pair-card` است؛ `libvoicetinyasr.so` لینوکس با `tinylid.bin` واقعی تست شد: `va_tinylid_init`، `va_tinylid_detect` (fa 0.979 روی کلیپ فارسی و en 0.933 روی کلیپ انگلیسی)، `va_tinylid_speech_ms` (11456ms/7856ms) و دیکود `fa.tzf` با `beam=0 → 4` و سکوت انتهایی پاسخ درست دادند؛ `voicetinyasr.dll` ویندوز نیز نمادهای `va_tinylid_*` را صادر می‌کند.
 - اجرای واقعی روی دستگاه ویندوز/اندروید در این محیط (لینوکس بدون سر و بدون دستگاه) انجام نشد؛ ساخت، بررسی محتوای باینری، تست‌های واحد/ویجت، اعتبارسنجی خروجی موتور TinyASR روی میزبان (مدل‌های واقعی `fa.tzf` + `en-ru-uk.tzf`) و SHA-256 تأیید شد.
 
 </div>
